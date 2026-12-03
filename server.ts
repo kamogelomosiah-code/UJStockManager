@@ -1,3 +1,4 @@
+import { isShopState, mergeStates } from "./src/shop/merge";
 import express from "express";
 import path from "path";
 import { createServer as createViteServer } from "vite";
@@ -10,7 +11,7 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
-app.use(express.json({ limit: "2mb" }));
+app.use(express.json({ limit: "20mb" }));
 
 // ---------------------------------------------------------------------------------------------
 // MasterAPI: the shared backend. It holds the stock data (so every phone sees the same stock) and
@@ -77,8 +78,8 @@ function readToken(token: string): { role: Role } | null {
 
 function userFor(role: Role) {
   return role === "Admin"
-    ? { id: "user-admin", name: "Chief Supply Administrator", email: "admin@uj.ac.za", role: "Admin" as const, joinedDate: new Date().toISOString() }
-    : { id: "user-owner", name: "Cafeteria Owner", email: "owner@uj.ac.za", role: "Staff" as const, joinedDate: new Date().toISOString() };
+    ? { id: "user-admin", name: "Owner", email: "", role: "Admin" as const, joinedDate: new Date().toISOString() }
+    : { id: "user-owner", name: "Staff", email: "", role: "Staff" as const, joinedDate: new Date().toISOString() };
 }
 
 function requireAuth(req: express.Request, res: express.Response, next: express.NextFunction) {
@@ -140,13 +141,20 @@ app.get("/api/state", requireAuth, async (_req, res) => {
 app.put("/api/state", requireAuth, async (req, res) => {
   if (!masterApiOn) return res.status(503).json({ error: "Shared storage is not connected.", shared: false });
   const { state, at } = req.body || {};
-  if (!state || typeof state !== "object" || !Array.isArray(state.items)) {
+  if (!state || typeof state !== "object" || (!Array.isArray(state.items) && !isShopState(state))) {
     return res.status(400).json({ error: "The saved state must include a list of items." });
   }
   const stamp = typeof at === "number" && Number.isFinite(at) ? Math.min(at, Date.now() + 5 * 60_000) : Date.now();
   try {
-    await masterApi("PUT", `/kv/${STATE_KEY}`, { value: { state, at: stamp } });
-    return res.json({ ok: true, at: stamp });
+    // The shop app's records are merged with what is saved (nothing another phone did is lost).
+    let toSave = state;
+    if (isShopState(state)) {
+      const current = await masterApi("GET", `/kv/${STATE_KEY}`).catch((e: any) => { if (e.status === 404) return null; throw e; });
+      const saved = current?.value?.state;
+      if (isShopState(saved)) toSave = mergeStates(saved, state);
+    }
+    await masterApi("PUT", `/kv/${STATE_KEY}`, { value: { state: toSave, at: stamp } });
+    return res.json({ ok: true, at: stamp, state: isShopState(toSave) ? toSave : undefined });
   } catch {
     return res.status(502).json({ error: "Could not save to shared storage.", shared: true });
   }

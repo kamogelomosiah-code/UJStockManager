@@ -1,21 +1,23 @@
-# UJ Cafeteria Stock Manager
+# Stock & Sell
 
-Inventory, orders and stock history for a university cafeteria, with a barcode scanner and an AI assistant.
-React + Vite on the front end, Express on the server. Built in [Google AI Studio](https://ai.studio/apps/9db032ef-94e0-4427-82e5-ebf18215c7b2).
-Suggested GitHub name: `uj-cafeteria-stock-manager`.
+A phone-first stock manager and till (mini point of sale) for any small shop: spaza, boutique, hardware,
+cafeteria, pharmacy counter. React + Vite on the front end, Express on the server. The full UI plan is in
+[docs/UI-PLAN.md](docs/UI-PLAN.md).
 
-## Where this project is now (27 Nov 2026)
-
-**Status: working prototype with real sign-in and shared stock. Closer to usable, not finished.** Suggested GitHub name: `uj-cafeteria-stock-manager`.
+## What it does (3 Dec 2026)
 
 | | |
-|---|---|
-| **Works and tested** | Installs, type-checks and builds. **Sign-in is checked by the server** with two passcodes you set (`OWNER_PASSCODE`, `ADMIN_PASSCODE`); the passcodes and hints are no longer in the page, five wrong tries lock an address out for 15 minutes, and in production nothing opens until they are set. **Stock is shared** through MasterAPI: a product added on the admin desktop appears on the owner's phone, a stock change on the phone shows on the desktop, a brand-new device takes the shared stock and never overwrites it, and the phone keeps working while MasterAPI is down and catches up afterwards. The **AI** (magic add and the copilot) now runs through MasterAPI, then Gemini if you set a key, then the built-in rules. Tested with three simulated devices and stand-ins for the AI |
-| **Limits** | Two shared passcodes, not individual accounts. The saved stock is one shared document and the **latest change wins**, so two people changing stock at the same second can overwrite each other. Without MasterAPI, each browser keeps its own data, as before |
-| **Not verified** | The real Hugging Face and Gemini models, the barcode scanner on a real phone, MasterAPI on Render |
-| **Found while working** | The product edit and delete code in `App.tsx` was never reachable from the screens (and wrote to storage in a way the next log entry overwrote). It now goes through the engine, ready for when screens use it. The "import items" helper still only changes the screen, not the saved stock |
+| --- | --- |
+| **Sell** | Product tiles with stock left, search, category chips, barcode (camera, USB/Bluetooth scanner or typed), cart with quantity steppers and discount, tax (none / included / added), Cash with change, Card, Mobile money, receipt to share or print |
+| **Stock** | Every product with its total and **where it is** (shop floor, storeroom, fridge, van…), filters for low / out, sort, value at cost. Per product: receive a delivery, count a shelf, move between places, write off, full history |
+| **Home** | Today's takings, sales, items and profit vs last week, a 7-day chart, what needs attention, best sellers, stock value |
+| **Sales** | History by day, receipts, void with reason (stock goes back), CSV export |
+| **More** | Reorder list (share as a shopping list), places, categories, shop name, currency, tax, receipt note, backup and import, stock CSV |
+| **Roles** | Owner (`ADMIN_PASSCODE`): everything. Staff (`OWNER_PASSCODE`, kept for older setups): sell, look up, receive, count, move |
+| **Offline and shared** | Saved on the device first. With MasterAPI connected, every phone shares one shop; records are **merged**, and stock is the sum of movements, so two phones selling at once both count |
 
-**Next, in order:** individual accounts (MasterAPI can provide them), screens for editing and deleting products, and per-product saving so simultaneous changes merge instead of overwriting.
+The old cafeteria data is converted automatically the first time (each item becomes a product with its stock at its old location).
+**Not verified:** the camera barcode reader on a real phone (needs Chrome/Edge on Android or Samsung Internet; other browsers can type the code), MasterAPI on Render.
 
 ## Run locally
 
@@ -27,7 +29,7 @@ cp .env.example .env     # then fill in what you need (see below)
 npm run dev              # http://localhost:3000
 ```
 
-With nothing set, development uses the demo passcodes **owner123** (Owner) and **admin123** (Admin).
+With nothing set, development uses the demo passcodes **admin123** (Owner) and **owner123** (Staff).
 
 ### Settings
 
