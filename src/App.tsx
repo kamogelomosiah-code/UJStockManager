@@ -9,6 +9,8 @@ import { Auth } from './screens/Auth.tsx';
 import { ResetPassword } from './screens/ResetPassword.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
+import { NewPlan } from './screens/NewPlan.tsx';
+import { PlanScreen } from './screens/PlanScreen.tsx';
 import { Reader } from './screens/Reader.tsx';
 import { SettingsScreen } from './screens/Settings.tsx';
 import { AccountProvider } from './state/account.tsx';
@@ -42,8 +44,19 @@ export default function App() {
           applySeo({ title: `${name}: chapters – ${APP_NAME}`, description: `Read the book of ${name} online, free.`, path: `books/${route.book}/` });
         } else applySeo({ title: `The Bible: all 66 books – ${APP_NAME}`, description: 'Every book of the Old and New Testament.', path: 'books/' });
         break;
+      case 'plan':
+        break; // the plan screen sets its own title once the plan is loaded
+      case 'newPlan':
+        applySeo({ title: `New reading plan – ${APP_NAME}`, description: 'Make a Bible reading plan and share it.', path: 'plans/new/', noindex: true });
+        break;
       case 'home':
-        if (route.tab === 'community')
+        if (route.tab === 'plans')
+          applySeo({
+            title: `Bible reading plans – ${APP_NAME}`,
+            description: 'Free Bible reading plans: a Gospel in three weeks, Psalms for hard days, the New Testament in 90 days, the whole Bible in a year, and plans readers share.',
+            path: 'plans/',
+          });
+        else if (route.tab === 'community')
           applySeo({ title: `Community – ${APP_NAME}`, description: 'Verses readers shared, and what they took from them.', path: 'community/' });
         else
           applySeo({
@@ -64,7 +77,7 @@ export default function App() {
   // A new page starts at the top (the reader places itself).
   useEffect(() => {
     if (route.name !== 'read') window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [route.name, route.name === 'books' ? route.book : '']);
+  }, [route.name, route.name === 'books' ? route.book : route.name === 'plan' ? route.id : '']);
 
   let screen;
   switch (route.name) {
@@ -83,6 +96,12 @@ export default function App() {
       break;
     case 'settings':
       screen = <SettingsScreen />;
+      break;
+    case 'plan':
+      screen = <PlanScreen key={route.id} id={route.id} />;
+      break;
+    case 'newPlan':
+      screen = <NewPlan />;
       break;
     default:
       screen = <Home tab={route.tab ?? 'read'} />;

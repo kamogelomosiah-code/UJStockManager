@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { checkCredentials, friendlyAuthError } from '../cloud/errors.ts';
 import { IconLink, LinkButton, PrimaryButton, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
+import { updatePrefs } from '../lib/prefs.ts';
 import { link, navigate } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 
@@ -11,6 +12,7 @@ const field = 'h-12 w-full rounded-2xl border-2 border-line bg-card px-4 text-ba
 export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
   const account = useAccount();
   const creating = mode === 'signup';
+  const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
@@ -55,6 +57,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
+    if (creating && !name.trim()) return setError('Add your name. Others see it when you share');
     const problem = checkCredentials(email, password, creating);
     if (problem) return setError(problem);
     if (!account.cloud) return setError('Still connecting. Try again in a moment');
@@ -62,6 +65,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
     setBusy(true);
     try {
       await (creating ? account.cloud.signUp(email, password) : account.cloud.signIn(email, password));
+      if (creating) updatePrefs({ name: name.trim().slice(0, 40) });
       navigate('/'); // signed in: straight to home
     } catch (err) {
       setError(friendlyAuthError(err));
@@ -75,9 +79,16 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="mb-5 h-12 w-12 rounded-2xl" />
         <h1 className="text-2xl font-semibold">{creating ? 'Create your account' : 'Welcome back'}</h1>
         <p className="mt-2 text-subtle">
-          {creating ? `Keep your place in ${APP_NAME} on every device.` : 'Sign in to pick up where you left off.'}
+          {creating ? `Share verses and plans, and keep your place in ${APP_NAME} on every device.` : 'Sign in to pick up where you left off.'}
         </p>
       </div>
+      {creating && (
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-medium">Your name</span>
+          <input autoComplete="given-name" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} className={field} required />
+          <span className="mt-1.5 block text-sm text-subtle">Shown with what you share</span>
+        </label>
+      )}
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium">Email</span>
         <input

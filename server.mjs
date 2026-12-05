@@ -3,9 +3,12 @@
 //   MASTERAPI_URL, MASTERAPI_KEY   your MasterAPI: it signs people up and in and stores their saved place and settings
 //   ALLOWED_ORIGINS                other sites allowed to call the API, comma separated (e.g. https://kamogelomosiah-code.github.io)
 //   MASTERAPI_RESET_PATH           only if MasterAPI has a "set new password" call; turns on "Forgot password?" (see docs/ACCOUNTS-SETUP.md)
+//   GEMINI_API_KEY                 Google Gemini key for AI Explain, via the Interactions API (without it, MasterAPI's own AI answers)
+//   GEMINI_MODEL                   optional Gemini model name; defaults to gemini-4-carbon (see server/gemini.mjs)
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './server/api.mjs';
+import { createGemini } from './server/gemini.mjs';
 import { createMasterApi } from './server/masterapi.mjs';
 import { createStatic } from './server/static.mjs';
 
@@ -16,8 +19,12 @@ const serveSite = createStatic(root);
 
 let api = null;
 if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
+  const master = createMasterApi({ url: env.MASTERAPI_URL, key: env.MASTERAPI_KEY, resetPath: env.MASTERAPI_RESET_PATH || '' });
+  const gemini = env.GEMINI_API_KEY ? createGemini({ apiKey: env.GEMINI_API_KEY, ...(env.GEMINI_MODEL ? { model: env.GEMINI_MODEL } : {}) }) : null;
+  console.log(gemini ? `[ai] AI Explain uses Gemini (${gemini.model}).` : '[ai] GEMINI_API_KEY not set: AI Explain uses MasterAPI’s AI.');
   api = createApi({
-    master: createMasterApi({ url: env.MASTERAPI_URL, key: env.MASTERAPI_KEY, resetPath: env.MASTERAPI_RESET_PATH || '' }),
+    master,
+    ...(gemini ? { ai: gemini } : {}),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',
   });

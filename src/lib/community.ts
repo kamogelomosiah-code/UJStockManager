@@ -1,7 +1,9 @@
 // The community feed: verses readers shared, with what they took from them. Reading is open to everyone; posting needs an account.
 import { useEffect, useState } from 'react';
-import { serverInfo, TOKEN_KEY } from '../cloud/api.ts';
+import { serverInfo } from '../cloud/api.ts';
 import { API_URL } from '../config.ts';
+import type { VerseStyle } from './verseImage.ts';
+import { call } from './http.ts';
 
 export interface Post {
   id: string;
@@ -12,6 +14,8 @@ export interface Post {
   translation: string;
   text: string;
   note: string;
+  /** The look the sharer picked (same as the verse image themes). */
+  style?: VerseStyle;
   createdAt: number;
   mine: boolean;
 }
@@ -23,23 +27,9 @@ export interface NewPost {
   translation: string;
   text: string;
   note: string;
-}
-
-async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
-  const token = localStorage.getItem(TOKEN_KEY);
-  let res: Response;
-  try {
-    res = await fetch(`${API_URL}${path}`, {
-      method,
-      headers: { ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}), ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-      body: body !== undefined ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    throw new Error('No connection. Check your internet and try again');
-  }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(res.status === 401 ? 'Please sign in again' : data?.error?.message || 'Something went wrong. Please try again');
-  return data as T;
+  /** The sharer's name, as typed when they share (sharing needs one). */
+  name: string;
+  style?: VerseStyle;
 }
 
 export const listPosts = (page = 1) => call<{ posts: Post[]; more: boolean }>('GET', `/api/posts?page=${page}`);

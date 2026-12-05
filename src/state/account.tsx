@@ -3,6 +3,7 @@ import { loadCloud } from '../cloud/index.ts';
 import type { Cloud, CloudUser } from '../cloud/types.ts';
 import { adoptPlace, getPlace, subscribePlace } from '../lib/place.ts';
 import { adoptHighlights, getHighlights, subscribeHighlights } from '../lib/highlights.ts';
+import { adoptPlans, getPlans, subscribePlans } from '../lib/planProgress.ts';
 import { adoptPrefs, getPrefs, subscribePrefs } from '../lib/prefs.ts';
 import { startSync } from '../lib/syncRunner.ts';
 
@@ -51,7 +52,20 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   const uid = user?.uid;
   useEffect(() => {
     if (!cloud || !uid) return;
-    return startSync(cloud, uid, { getPlace, adoptPlace, subscribePlace, getPrefs, adoptPrefs, subscribePrefs, getHighlights, adoptHighlights, subscribeHighlights });
+    return startSync(cloud, uid, {
+      getPlace,
+      adoptPlace,
+      subscribePlace,
+      getPrefs,
+      adoptPrefs,
+      subscribePrefs,
+      getHighlights,
+      adoptHighlights,
+      subscribeHighlights,
+      getPlans,
+      adoptPlans,
+      subscribePlans,
+    });
   }, [cloud, uid]);
 
   const value = useMemo(() => ({ available: cloud !== null, ready, cloud, user }), [ready, cloud, user]);

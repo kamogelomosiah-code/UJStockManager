@@ -2,7 +2,7 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLACE_INTERVAL_MS, PREFS_DELAY_MS, startSync, type SyncDeps } from './syncRunner.ts';
 import type { Cloud } from '../cloud/types.ts';
-import type { Highlights, Place, Prefs, Profile } from './types.ts';
+import type { Highlights, Place, PlansState, Prefs, Profile } from './types.ts';
 
 function setup(opts: { remote?: Profile | null; place?: Place | null; prefs?: Partial<Prefs>; failSaves?: boolean } = {}) {
   let place: Place | null = opts.place ?? null;
@@ -166,6 +166,31 @@ test('highlights: a newer set on the account replaces the device, and later chan
     mock.timers.tick(PREFS_DELAY_MS);
     await settle();
     assert.deepEqual(t.saved.at(-1), { highlights: { 'PSA.23.1': 'green', 'JHN.3.16': 'yellow' }, highlightsUpdatedAt: 900 });
+    stop();
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('plans: progress made on this device is sent a moment after a day is ticked', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const t = setup({ remote: { plans: { 'john-21': { startedAt: 1, at: 2, done: [1] } }, plansUpdatedAt: 300 } });
+    let plans: PlansState = { items: {}, updatedAt: 0 };
+    const listeners = new Set<() => void>();
+    t.deps.getPlans = () => plans;
+    t.deps.adoptPlans = (p) => (plans = p);
+    t.deps.subscribePlans = (l) => (listeners.add(l), () => listeners.delete(l));
+    const stop = startSync(t.cloud, 'u1', t.deps);
+    await settle();
+    assert.deepEqual(plans.items, { 'john-21': { startedAt: 1, at: 2, done: [1] } });
+    assert.equal(t.saved.length, 0);
+    plans = { items: { 'john-21': { startedAt: 1, at: 900, done: [1, 2] } }, updatedAt: 900 };
+    listeners.forEach((l) => l());
+    assert.equal(t.saved.length, 0);
+    mock.timers.tick(PREFS_DELAY_MS);
+    await settle();
+    assert.deepEqual(t.saved.at(-1), { plans: plans.items, plansUpdatedAt: 900 });
     stop();
   } finally {
     mock.timers.reset();

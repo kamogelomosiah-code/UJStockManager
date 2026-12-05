@@ -1,26 +1,31 @@
-import { ArrowRight, BookOpen, Settings as Gear, Users } from 'lucide-react';
+import { ArrowRight, BookOpen, CalendarCheck, Settings as Gear, Share2, Users } from 'lucide-react';
 import { useState } from 'react';
 import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
+import { ActivePlanCard } from '../components/PlanParts.tsx';
+import { PlansTab } from '../components/PlansTab.tsx';
+import { ShareSheet } from '../components/ShareSheet.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { APP_NAME } from '../config.ts';
 import { refName } from '../data/books.ts';
 import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
 import { greeting, pickForDay } from '../lib/daily.ts';
+import { activePlans } from '../lib/planApi.ts';
+import { usePlans } from '../lib/planProgress.ts';
 import { usePlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { link, readPath } from '../lib/router.ts';
-import { useAccount } from '../state/account.tsx';
 
 /**
  * Home: greeting and verse of the day, then the Bible itself (translation and books). Tapping a book opens it.
  * A plain page: on a phone everything is one column; on a wide screen the greeting and verse stay on the left
  * while the books (or the community) fill the right.
  */
-export function Home({ tab }: { tab: 'read' | 'community' }) {
+export function Home({ tab }: { tab: 'read' | 'plans' | 'community' }) {
   const prefs = usePrefs();
   const place = usePlace();
-  const account = useAccount();
+  const plan = activePlans(usePlans().items)[0];
+  const [sharing, setSharing] = useState(false);
   const [now] = useState(() => new Date());
   const verse = pickForDay(VERSE_OF_DAY, now);
   const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
@@ -33,11 +38,6 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
           {APP_NAME}
         </a>
         <div className="-mr-2 flex items-center gap-1">
-          {account.available && account.ready && !account.user && (
-            <a href={link('/signin')} className="rounded-full px-4 py-2 text-sm font-medium text-accent hover:bg-tonal">
-              Sign in
-            </a>
-          )}
           <a href={link('/settings')} aria-label="Settings" className="flex h-11 w-11 items-center justify-center rounded-full hover:bg-tonal">
             <Gear size={21} />
           </a>
@@ -53,12 +53,20 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
             <blockquote className="font-serif text-xl leading-relaxed sm:text-[1.4rem]">{verse.text}</blockquote>
             <figcaption className="mt-4 flex items-center justify-between gap-3">
               <span className="text-sm font-semibold text-subtle">{reference}</span>
-              <a
-                href={link(readPath(verse.book, verse.chapter, verse.verse))}
-                className="-mr-2 inline-flex h-9 items-center gap-1 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal"
-              >
-                Read <ArrowRight size={15} />
-              </a>
+              <span className="-mr-2 flex items-center">
+                <button
+                  onClick={() => setSharing(true)}
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal"
+                >
+                  <Share2 size={15} /> Share
+                </button>
+                <a
+                  href={link(readPath(verse.book, verse.chapter, verse.verse))}
+                  className="inline-flex h-9 items-center gap-1 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal"
+                >
+                  Read <ArrowRight size={15} />
+                </a>
+              </span>
             </figcaption>
           </figure>
 
@@ -77,13 +85,20 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
               <ArrowRight size={18} className="shrink-0 opacity-80" />
             </a>
           )}
+
+          {plan && (
+            <div className="mt-4">
+              <ActivePlanCard {...plan} />
+            </div>
+          )}
         </aside>
 
         <main className="pt-8 lg:pt-12">
-          <nav aria-label="Home sections" className="mb-6 grid grid-cols-2 gap-1 rounded-full bg-card p-1 lg:max-w-sm">
+          <nav aria-label="Home sections" className="mb-6 grid grid-cols-3 gap-1 rounded-full bg-card p-1 lg:max-w-md">
             {(
               [
                 ['read', link('/'), 'Read', BookOpen],
+                ['plans', link('/plans'), 'Plans', CalendarCheck],
                 ['community', link('/community'), 'Community', Users],
               ] as const
             ).map(([id, href, label, Icon]) => (
@@ -91,7 +106,7 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
                 key={id}
                 href={href}
                 aria-current={tab === id ? 'page' : undefined}
-                className={`flex min-h-11 items-center justify-center gap-2 rounded-full text-[15px] font-medium transition-colors ${
+                className={`flex min-h-11 items-center justify-center gap-1.5 rounded-full text-[15px] font-medium transition-colors sm:gap-2 ${
                   tab === id ? 'bg-tonal text-on-tonal shadow-sm' : 'text-subtle hover:bg-tonal/60'
                 }`}
               >
@@ -102,6 +117,8 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
           </nav>
           {tab === 'community' ? (
             <CommunityFeed />
+          ) : tab === 'plans' ? (
+            <PlansTab />
           ) : (
             <>
               <div className="mb-4 flex items-center justify-between gap-3">
@@ -113,6 +130,19 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
           )}
         </main>
       </div>
+      {sharing && (
+        <ShareSheet
+          book={verse.book}
+          chapter={verse.chapter}
+          verses={[verse.verse]}
+          reference={reference}
+          text={verse.text}
+          translation="BSB"
+          label="Verse of the day"
+          onClose={() => setSharing(false)}
+          onPosted={() => setSharing(false)}
+        />
+      )}
     </div>
   );
 }
