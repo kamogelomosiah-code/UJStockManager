@@ -1,52 +1,67 @@
-@import url('https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Poppins:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;700&display=swap');
-@import "tailwindcss";
+@import 'tailwindcss';
+
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
-  --color-primary: #2E7D32;
-  --color-on-primary: #ffffff;
-  --color-primary-container: #E8F5E9;
-  --color-on-primary-container: #1B5E20;
-  --color-secondary-container: #FFF8E1;
-  --color-on-secondary-container: #FF6F00;
-  --color-surface: #ffffff;
-  --color-on-surface: #212121;
-  --color-surface-variant: #F5F5F5;
-  --color-on-surface-variant: #424242;
-  --color-outline: #9E9E9E;
-  --color-outline-variant: #E0E0E0;
-  
-  --font-sans: "Poppins", ui-sans-serif, system-ui, sans-serif;
-  --font-display: "Poppins", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-page: var(--page);
+  --color-panel: var(--panel);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-mark: var(--mark);
+  --font-serif: 'Iowan Old Style', 'Palatino Linotype', Palatino, 'Book Antiqua', Georgia, serif;
 }
 
-@layer base {
-  body {
-    @apply antialiased bg-neutral-100 text-on-surface;
-  }
+:root,
+[data-theme='light'] {
+  --page: #ffffff;
+  --panel: #f6f5f3;
+  --ink: #1f1d1a;
+  --muted: #6f6a63;
+  --line: #e4e1dc;
+  --accent: #9a3412;
+  --accent-soft: #fdeee4;
+  --mark: #fff3bf;
+  color-scheme: light;
 }
 
-@layer components {
-  .m3-input {
-    @apply bg-surface-variant text-on-surface border-b border-outline focus:border-b-2 focus:border-primary rounded-t-[4px] px-4 py-3 outline-none transition-all placeholder:text-on-surface-variant/70 text-sm font-sans w-full;
-  }
-  .m3-button {
-    @apply bg-primary text-on-primary rounded-full px-6 py-2.5 text-sm font-semibold hover:opacity-90 active:scale-95 transition-transform flex items-center justify-center gap-2 shadow-md hover:shadow-lg font-sans cursor-pointer whitespace-nowrap;
-  }
-  .m3-button-tonal {
-    @apply bg-secondary-container text-on-secondary-container rounded-full px-6 py-2.5 text-sm font-semibold hover:bg-neutral-200 active:scale-95 transition-transform flex items-center justify-center gap-2 shadow-sm font-sans cursor-pointer whitespace-nowrap;
-  }
-  .m3-button-text {
-    @apply text-primary rounded-full px-4 py-2.5 text-sm font-semibold hover:bg-primary/5 active:scale-95 transition-transform flex items-center justify-center gap-2 font-sans cursor-pointer whitespace-nowrap;
-  }
-  .m3-card {
-    @apply bg-surface rounded-[24px] shadow-sm border border-neutral-100/50 p-5 overflow-hidden active:shadow-md transition-shadow;
-  }
+[data-theme='sepia'] {
+  --page: #f8f1e3;
+  --panel: #efe5d1;
+  --ink: #3b2f22;
+  --muted: #7d6c57;
+  --line: #e0d3bb;
+  --accent: #8a3b12;
+  --accent-soft: #f3dfc8;
+  --mark: #f6e3a1;
+  color-scheme: light;
 }
 
+[data-theme='dark'] {
+  --page: #141312;
+  --panel: #1e1c1a;
+  --ink: #e9e5df;
+  --muted: #a29b91;
+  --line: #33302c;
+  --accent: #f0a37a;
+  --accent-soft: #3a2a20;
+  --mark: #4a4120;
+  color-scheme: dark;
+}
 
-@keyframes up { from { transform: translateY(24px); opacity: 0 } to { transform: none; opacity: 1 } }
-@keyframes fade { from { opacity: 0 } to { opacity: 1 } }
-@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
-.no-scrollbar::-webkit-scrollbar { display: none } .no-scrollbar { scrollbar-width: none }
-body { -webkit-tap-highlight-color: transparent; }
+html,
+body {
+  background: var(--page);
+  color: var(--ink);
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+
+.scripture sup {
+  font-family: ui-sans-serif, system-ui, sans-serif;
+}
