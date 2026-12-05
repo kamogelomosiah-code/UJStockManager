@@ -3,8 +3,6 @@
 A simple, clean Bible reader. Open it, see a greeting and a verse of the day, then go straight into the Bible and carry on where you left off.
 No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
 
-The old **Stock & Sell** shop app is kept, unchanged, in [`archive/stock-app/`](archive/stock-app/).
-
 ## What it does (version 1)
 
 | | |
@@ -79,8 +77,7 @@ src/
   data/                      books, translations, verse of the day, backgrounds
 public/bibles/               Bible text, one JSON file per book per translation
 public/backgrounds/          daily pictures
-server.mjs, server/            site + accounts API (MasterAPI storage, passwords, tokens, email)
-archive/stock-app/           the previous project
+server.mjs, server/            site + accounts API (passes sign-in and saved data to MasterAPI)
 ```
 
 ## Getting ready for AI
