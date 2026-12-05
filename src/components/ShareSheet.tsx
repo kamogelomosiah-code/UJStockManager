@@ -1,5 +1,6 @@
 import { Check, Send, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { createPost, feedChanged, useCommunityAvailable } from '../lib/community.ts';
 import { link, readPath } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
@@ -25,6 +26,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [sent, setSent] = useState(false);
+  const abbr = TRANSLATION_BY_ID[translation]?.abbr ?? translation;
 
   const post = async () => {
     setBusy(true);
@@ -42,7 +44,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
 
   const sendToFriend = async () => {
     const url = `${location.origin}${link(readPath(book, chapter, verses[0]))}`;
-    const message = `“${text}”\n${reference} (${translation})`;
+    const message = `“${text}”\n${reference} (${abbr})`;
     try {
       if (navigator.share) await navigator.share({ title: reference, text: message, url });
       else {
@@ -61,7 +63,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
       <blockquote className="mb-5 rounded-2xl bg-card p-4">
         <p className="line-clamp-5 font-serif text-[16px] leading-relaxed">{text}</p>
         <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-accent">
-          {reference} · {translation}
+          {reference} · {abbr}
         </p>
       </blockquote>
 

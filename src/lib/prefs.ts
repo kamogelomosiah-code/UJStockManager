@@ -46,7 +46,8 @@ export function updatePrefs(patch: Partial<Pick<Prefs, 'textSize' | 'theme' | 'n
 
 /** Settings that came from the account keep their own time, so they are not mistaken for a new local change. */
 export function adoptPrefs(prefs: Prefs): void {
-  commit(prefs);
+  // An account may still hold a translation this version no longer offers.
+  commit({ ...prefs, translation: TRANSLATION_BY_ID[prefs.translation] ? prefs.translation : DEFAULT_TRANSLATION });
 }
 
 export function subscribePrefs(listener: () => void): () => void {

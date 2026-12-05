@@ -5,12 +5,12 @@ import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
 import { BOOK_BY_CODE, BOOKS, bookIndex } from '../data/books.ts';
-import { TRANSLATION_BY_ID } from '../data/translations.ts';
+import { DEFAULT_TRANSLATION, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { useAiAvailable } from '../lib/ai.ts';
 import { refOf, useHighlights } from '../lib/highlights.ts';
 import { setPlace } from '../lib/place.ts';
-import { usePrefs } from '../lib/prefs.ts';
+import { updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { formatRef } from '../lib/refs.ts';
 import { applySeo, clip } from '../lib/seo.ts';
 import { link, navigate, readPath, replacePath } from '../lib/router.ts';
@@ -20,6 +20,8 @@ interface Loaded {
   text?: BookText;
   counts?: Record<string, number>;
   failed?: boolean;
+  /** The translation does not have this book (e.g. a New Testament only). */
+  missing?: boolean;
 }
 
 /** Scroll so this verse sits just under the header. */
@@ -45,10 +47,13 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadBook(translationId, book), loadChapterCounts(translationId)]).then(
-      ([text, counts]) => live && setState({ key, text, counts }),
-      () => live && setState({ key, failed: true }),
-    );
+    loadChapterCounts(translationId)
+      .then(async (counts) => {
+        if (!counts[book]) return live && setState({ key, counts, missing: true });
+        const text = await loadBook(translationId, book);
+        if (live) setState({ key, text, counts });
+      })
+      .catch(() => live && setState({ key, failed: true }));
     return () => {
       live = false;
     };
@@ -125,10 +130,12 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       if (!chapters) return null;
       const ch = chapter + dir;
       if (ch >= 1 && ch <= chapters) return { book, chapter: ch };
-      const other = BOOKS[bookIndex(book) + dir];
-      if (!other) return null;
-      const count = current.counts?.[other.code];
-      return count ? { book: other.code, chapter: dir === 1 ? 1 : count } : null;
+      // The next book this translation has (a New Testament only skips straight from Matthew back to nothing).
+      for (let i = bookIndex(book) + dir; i >= 0 && i < BOOKS.length; i += dir) {
+        const count = current.counts?.[BOOKS[i].code];
+        if (count) return { book: BOOKS[i].code, chapter: dir === 1 ? 1 : count };
+      }
+      return null;
     },
     [book, chapter, chapters, current.counts],
   );
@@ -204,13 +211,29 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
         }
         right={<TranslationChip compact />}
       />
-      <main className="mx-auto max-w-3xl px-6 pt-8">
+      <main className="mx-auto max-w-3xl px-6 pt-8 lg:pt-14">
         {current.failed ? (
           <div className="mx-auto max-w-md rounded-3xl bg-card p-6 text-center">
             <p className="mb-4">This chapter didn’t load. Check your connection.</p>
             <button onClick={() => setAttempt((n) => n + 1)} className="min-h-12 rounded-full bg-accent px-6 font-medium text-on-accent">
               Try again
             </button>
+          </div>
+        ) : current.missing ? (
+          <div className="mx-auto max-w-md rounded-3xl bg-card p-6 text-center">
+            <p className="mb-1 font-semibold">{meta.name} isn’t in this translation</p>
+            <p className="mb-5 text-sm text-subtle">
+              {translation.name} has {translation.scope ? `the ${translation.scope}` : 'other books'} only.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                onClick={() => updatePrefs({ translation: DEFAULT_TRANSLATION })}
+                className="min-h-11 rounded-full bg-accent px-5 font-medium text-on-accent shadow-sm hover:brightness-110"
+              >
+                Read in {TRANSLATION_BY_ID[DEFAULT_TRANSLATION].abbr}
+              </button>
+              <TranslationChip className="h-11 px-4" />
+            </div>
           </div>
         ) : !current.text ? (
           <div className="scripture space-y-3" aria-label="Loading">
@@ -227,7 +250,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           </p>
         ) : (
           <>
-            <h1 className="mb-2 text-center text-2xl font-semibold">
+            <h1 className="mb-2 text-center text-2xl font-semibold lg:text-3xl">
               {meta.name} {chapter}
             </h1>
             <div className="mb-6 flex h-10 justify-center">
@@ -241,7 +264,8 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                 </button>
               )}
             </div>
-            <div ref={box} lang={translation.lang} className="scripture">
+            {!verses.some(Boolean) && <p className="text-center text-subtle">This chapter is missing from {translation.name}.</p>}
+            <div ref={box} lang={translation.lang} dir={translation.dir} className="scripture">
               {verses.map((text, i) =>
                 text ? (
                   <span
@@ -265,6 +289,9 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
               {navButton(prev, -1)}
               {navButton(next, 1)}
             </nav>
+            <p className="mt-4 hidden text-center text-xs text-muted lg:block">
+              Tip: use the <kbd className="font-sans">←</kbd> and <kbd className="font-sans">→</kbd> keys to change chapter.
+            </p>
             <p className="mt-10 text-center text-xs text-muted">
               {translation.name} · {translation.licence}
             </p>
@@ -278,7 +305,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
             const all = verses.filter(Boolean).join(' ');
             return all.length > 3800 ? `${all.slice(0, 3800)}…` : all;
           })()}
-          translation={translation.abbr}
+          translation={translation.id}
           onClose={() => setExplainChapter(false)}
         />
       )}
@@ -292,7 +319,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           text={chosen.text}
           refs={chosen.refs}
           current={chosen.current}
-          translation={translation.abbr}
+          translation={translation.id}
           ai={ai}
           onDone={() => setSelected([])}
         />

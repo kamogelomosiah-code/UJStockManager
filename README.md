@@ -7,8 +7,8 @@ No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it
 
 | | |
 | --- | --- |
-| **Home** | Greeting and the verse of the day over a daily picture. Below it, two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
-| **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 11 public-domain translations |
+| **Home** | A plain, calm page: greeting and the verse of the day (on a wide screen they stay on the left while the books fill the right). Two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
+| **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 61 free translations in 34 languages, searchable by name or language |
 | **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
 | **Explain (AI)** | Tap verses → **Explain**, or **Explain this chapter**: meaning, background, how to live it, or ask your own question. Answers stream in from MasterAPI's AI through this site's server (the key stays private) |
 | **Community** | Tap verses → **Share**: post them with what you understood. Everyone can read the feed on the home page; posting needs an account, and people can remove their own posts. Or **Send to a friend** |
@@ -60,17 +60,30 @@ Icons live in `public/icons/` (`icon.svg` is the source; `node scripts/build_ico
 ## Bible text and licences
 
 The text is stored with the app (no API, so it is fast and works offline) and loaded one book at a time from `public/bibles/<translation>/<BOOK>.json`.
-The reader uses the **Berean Standard Bible (BSB)**, a modern translation dedicated to the public domain in 2023. Ten more public-domain
-translations are already bundled and ready for a later translation picker: KJV, NHEB (a World English Bible edition), ASV, BBE, YLT, Webster,
-Geneva 1599, Reina-Valera 1909 (Spanish), Bovet-Bonnet 1900 (French) and Elberfelder 1905 (German); see `src/data/translations.ts`.
-The source is [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases), converted by `scripts/build_bible_data.py`.
-Popular modern translations (NIV, ESV, NLT, NKJV) and most South African language Bibles are copyrighted and need a licence.
+The reader starts with the **Berean Standard Bible (BSB)**, a modern translation dedicated to the public domain in 2023.
+**61 translations in 34 languages** are bundled, every one public domain or under an open licence (CC0, CC BY, CC BY-SA); the full list,
+with each one's licence line, is `src/data/translations.ts`. They include 16 English Bibles (BSB, KJV, NHEB, OEB, ASV, BBE, UKJV, ACV,
+CPDV, Douay-Rheims, YLT, Darby, Rotherham, Webster, Geneva, Wycliffe), the Hebrew Old Testament (Westminster Leningrad Codex) and a Greek
+New Testament, and whole Bibles in Albanian, Burmese, Cebuano, Chinese, Church Slavonic, Croatian, Czech, Danish, Dutch, Esperanto, Finnish,
+French, German, Greek, Haitian Creole, Hungarian, Japanese, Korean, Latin, Latvian, Malagasy, Malayalam, Norwegian, Polish, Portuguese,
+Russian, Serbian, Spanish, Swedish, Tagalog, Ukrainian and Vietnamese.
 
-## Pictures and verses
+The source is [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases) (CrossWire SWORD modules), converted by
+`python3 scripts/build_bible_data.py <folder of downloaded JSON> [ID ...]`, which also tidies leftovers of the source markup (footnote
+markers, alternative verse numbers, spacing). Licences are taken from each module's notes; those marked "as listed by the CrossWire Bible
+Society" (Albanian, Cebuano, Croatian Šarić, Ukrainian Ohienko) are worth a second check before any commercial use. Only the 66 books are
+kept: the Catholic and Orthodox deuterocanonical books are skipped for now. A translation that is not a whole Bible (OEB, Hebrew, Greek)
+says so in the picker, greys out the books it lacks, and the reader offers to switch.
+
+Popular modern translations (NIV, ESV, NKJV, NLT, NASB, CSB, AMP) and the South African language Bibles from the Bible Society of South
+Africa (Afrikaans, isiZulu, isiXhosa, Sesotho, Setswana and others) are copyrighted and need a licence from their publishers. Left out on
+purpose: texts with non-commercial or no-derivatives terms (e.g. Bovet-Bonnet French, Schlachter German, Leonberger NA28), and texts with
+large gaps (the Japanese Kougo-yaku is missing 18 chapters in this source).
+
+## Verses and site map
 
 - The **365 verses of the day** are chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, it writes `src/data/verseOfDay.ts` from the bundled BSB text and skips anything that is not in it).
 - The **site map** (`docs/SITEMAP.md`, `public/sitemap.xml`, `public/robots.txt`) is written by `node scripts/build_sitemap.mjs [site address]`.
-- The **24 daily pictures** in `public/backgrounds/` are calm landscapes drawn by `scripts/build_backgrounds.py` (sky, hills, fields, water, mountains; dawn to dusk). To use photos instead, add the files and list them in `src/data/backgrounds.ts`.
 
 ## How the code is laid out
 
@@ -85,11 +98,10 @@ src/
     bible.ts                 loads Bible text; getPassage() is the one way to read it
     place.ts, prefs.ts       saved place and settings (localStorage)
     sync.ts, syncRunner.ts   which copy wins, and when changes are sent to the account
-    daily.ts                 greeting, day of year, picking the verse and picture
+    daily.ts                 greeting, day of year, picking the verse of the day
     router.ts                #/… pages
-  data/                      books, translations, verse of the day, backgrounds
+  data/                      books, translations, verse of the day
 public/bibles/               Bible text, one JSON file per book per translation
-public/backgrounds/          daily pictures
 server.mjs, server/            site + accounts API (passes sign-in and saved data to MasterAPI)
 ```
 

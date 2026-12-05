@@ -1,5 +1,6 @@
 import { Check, Copy, Share2, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { explain, type ExplainKind } from '../lib/ai.ts';
 import { setHighlight } from '../lib/highlights.ts';
 import type { HighlightColor } from '../lib/types.ts';
@@ -22,6 +23,7 @@ interface Props {
   refs: string[];
   /** The colour all chosen verses share, if any. */
   current: HighlightColor | null;
+  /** Translation id (see src/data/translations.ts). */
   translation: string;
   ai: boolean;
   onDone: () => void;
@@ -32,10 +34,11 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
   const [explaining, setExplaining] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const abbr = TRANSLATION_BY_ID[translation]?.abbr ?? translation;
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`“${text}” ${reference} (${translation})`);
+      await navigator.clipboard.writeText(`“${text}” ${reference} (${abbr})`);
       setCopied(true);
       setTimeout(onDone, 700);
     } catch {
@@ -134,7 +137,7 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
     setAnswer('');
     setError('');
     setState('loading');
-    explain({ kind, reference, text, translation, question: kind === 'question' ? asked : undefined }, setAnswer, ctrl.signal).then(
+    explain({ kind, reference, text, translation: TRANSLATION_BY_ID[translation]?.name ?? translation, question: kind === 'question' ? asked : undefined }, setAnswer, ctrl.signal).then(
       (full) => {
         cache.current.set(key, full);
         setState('done');

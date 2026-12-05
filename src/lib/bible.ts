@@ -1,3 +1,5 @@
+import { useEffect, useState } from 'react';
+
 // The data layer. Every read of Bible text goes through here, so a later feature
 // (AI explanations, search, notes) can ask for a passage without knowing where it is stored.
 
@@ -59,4 +61,20 @@ export async function getPassage(
     .map((t, i) => ({ verse: i + 1, text: t }))
     .filter((v) => v.text && v.verse >= fromVerse && v.verse <= toVerse);
   return { translation, book, chapter, verses };
+}
+
+/** Chapter counts for a translation, or null while they load (or if they fail to). For React screens. */
+export function useChapterCounts(translation: string): Record<string, number> | null {
+  const [state, setState] = useState<{ id: string; counts: Record<string, number> } | null>(null);
+  useEffect(() => {
+    let live = true;
+    loadChapterCounts(translation).then(
+      (counts) => live && setState({ id: translation, counts }),
+      () => undefined,
+    );
+    return () => {
+      live = false;
+    };
+  }, [translation]);
+  return state?.id === translation ? state.counts : null;
 }

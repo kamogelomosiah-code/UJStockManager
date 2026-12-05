@@ -1,6 +1,7 @@
 import { MessageCircleHeart, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { BOOK_BY_CODE } from '../data/books.ts';
+import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { deletePost, feedChanged, listPosts, onFeedChange, useCommunityAvailable, type Post } from '../lib/community.ts';
 import { formatRef } from '../lib/refs.ts';
 import { link, readPath } from '../lib/router.ts';
@@ -144,7 +145,7 @@ export function PostCard({ post, onDelete }: { post: Post; onDelete?: () => void
       <a href={book ? link(readPath(post.book, post.chapter, post.verses[0])) : link('/')} className="block rounded-2xl bg-page p-4 transition hover:brightness-[0.98]">
         <p className="font-serif text-[16px] leading-relaxed">{post.text}</p>
         <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-accent">
-          {reference} · {post.translation}
+          {reference} · {TRANSLATION_BY_ID[post.translation]?.abbr ?? post.translation}
         </p>
       </a>
     </article>

@@ -1,14 +1,24 @@
 import { Search } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BOOKS, type Testament } from '../data/books.ts';
+import { useChapterCounts } from '../lib/bible.ts';
 import { usePlace } from '../lib/place.ts';
+import { usePrefs } from '../lib/prefs.ts';
 import { link, readPath } from '../lib/router.ts';
 
 /** Old/New Testament tabs, a "find a book" box and the books as tiles. Tapping a book opens it. */
 export function BookGrid() {
   const place = usePlace();
+  const counts = useChapterCounts(usePrefs().translation);
   const [tab, setTab] = useState<Testament>(() => (place && BOOKS.find((b) => b.code === place.book)?.testament === 'NT' ? 'NT' : 'OT'));
   const [query, setQuery] = useState('');
+
+  // A translation with only one testament (the Hebrew Old Testament, the Greek New Testament) opens on that one.
+  useEffect(() => {
+    if (!counts) return;
+    const has = (t: Testament) => BOOKS.some((b) => b.testament === t && counts[b.code]);
+    setTab((t) => (!has(t) && has(t === 'OT' ? 'NT' : 'OT') ? (t === 'OT' ? 'NT' : 'OT') : t));
+  }, [counts]);
 
   const q = query.trim().toLowerCase();
   const list = useMemo(
@@ -53,16 +63,18 @@ export function BookGrid() {
       {list.length === 0 ? (
         <p className="py-6 text-center text-subtle">No book called “{query.trim()}”.</p>
       ) : (
-        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        <ul className="grid grid-cols-2 gap-2 sm:grid-cols-3">
           {list.map((b) => {
             const here = place?.book === b.code;
+            const absent = counts !== null && !counts[b.code]; // e.g. Genesis in a New Testament only
             return (
               <li key={b.code}>
                 <a
                   href={href(b.code)}
+                  title={absent ? 'Not in this translation' : undefined}
                   className={`flex min-h-14 items-center rounded-2xl px-4 py-3 text-[16px] leading-tight transition active:scale-[0.98] ${
                     here ? 'bg-tonal font-semibold text-on-tonal' : 'bg-card hover:bg-tonal'
-                  }`}
+                  } ${absent ? 'text-muted opacity-60' : ''}`}
                 >
                   {b.name}
                 </a>
