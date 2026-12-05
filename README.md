@@ -17,7 +17,7 @@ The old **Stock & Sell** shop app is kept, unchanged, in [`archive/stock-app/`](
 | **Links** | Every chapter and verse has its own address, e.g. `#/KJV/JHN/3/16`, so a link opens right at that verse |
 | **Comfort** | Text size, light / sepia / dark themes, one verse per line or flowing paragraphs. The app remembers your settings and where you stopped reading |
 
-There is no server and no sign-in: the whole site is static files, so it can be hosted for free (GitHub Pages is set up, see below).
+There is no backend and no sign-in: the whole site is static files, so it can be hosted for free (GitHub Pages and Render are set up, see below).
 
 ## Run it
 
@@ -37,7 +37,11 @@ This repository already serves GitHub Pages from `gh-pages`, so after merging, t
 **https://kamogelomosiah-code.github.io/UJStockManager/**. (If it doesn't, open the repository's
 *Settings → Pages* and check that the source is the `gh-pages` branch, `/ (root)` folder.)
 
-Any static host works too (Netlify, Vercel, Cloudflare Pages): build command `npm run build`, output folder `dist`.
+**Render (web service):** build command `npm install && npm run build`, start command `npm start`. `server.mjs` is a tiny
+dependency-free Node server that serves `dist/` on Render's `PORT`, with gzip and caching. A Render *Static Site*
+(publish directory `dist`) also works and needs no start command.
+
+Any other static host works too (Netlify, Vercel, Cloudflare Pages): build command `npm run build`, output folder `dist`.
 
 ## Translations and licences
 
