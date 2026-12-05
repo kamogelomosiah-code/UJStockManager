@@ -7,7 +7,7 @@ import { useAccount } from '../state/account.tsx';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <section className="border-b border-line py-6 last:border-b-0">
+    <section className="mb-4 rounded-3xl bg-card p-5">
       <h2 className="mb-3 text-xs font-semibold uppercase tracking-widest text-muted">{title}</h2>
       {children}
     </section>
@@ -16,14 +16,14 @@ function Section({ title, children }: { title: string; children: ReactNode }) {
 
 function Choice<T extends string>({ value, options, onPick, label }: { value: T; options: [T, string][]; onPick: (v: T) => void; label: string }) {
   return (
-    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-xl bg-card p-1">
+    <div role="radiogroup" aria-label={label} className="grid auto-cols-fr grid-flow-col gap-1 rounded-full bg-page p-1">
       {options.map(([id, text]) => (
         <button
           key={id}
           role="radio"
           aria-checked={value === id}
           onClick={() => onPick(id)}
-          className={`min-h-11 rounded-lg px-3 text-[15px] font-medium ${value === id ? 'bg-accent text-on-accent' : 'text-ink hover:bg-line'}`}
+          className={`min-h-11 rounded-full px-3 text-[15px] font-medium transition-colors ${value === id ? 'bg-tonal text-on-tonal shadow-sm' : 'text-ink hover:bg-tonal/60'}`}
         >
           {text}
         </button>
@@ -93,7 +93,7 @@ export function SettingsScreen() {
               onChange={(e) => updatePrefs({ name: e.target.value.slice(0, 40) })}
               placeholder="First name"
               autoComplete="given-name"
-              className="h-12 w-full rounded-xl border border-line bg-card px-4 text-base outline-none focus:border-accent"
+              className="h-12 w-full rounded-2xl border-2 border-line bg-page px-4 text-base outline-none transition-colors focus:border-accent"
             />
           </label>
         </Section>

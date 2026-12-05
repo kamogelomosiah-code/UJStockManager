@@ -123,8 +123,8 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     target ? (
       <a
         href={`#${readPath(target.book, target.chapter)}`}
-        className={`flex min-h-12 items-center gap-1 rounded-xl px-4 py-3 font-semibold ${
-          dir === 1 ? 'justify-end bg-accent text-on-accent hover:opacity-90' : 'border border-accent text-accent hover:bg-card'
+        className={`flex min-h-12 items-center gap-1 rounded-full px-5 py-3 font-medium transition active:scale-[0.98] ${
+          dir === 1 ? 'justify-end bg-accent text-on-accent shadow-sm hover:brightness-110' : 'bg-tonal text-on-tonal hover:brightness-95'
         }`}
       >
         {dir === -1 && <ChevronLeft size={18} />}
@@ -150,7 +150,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           </IconLink>
         }
         title={
-          <a href="#/books" className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-card">
+          <a href="#/books" className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
             <span className="truncate">
               {meta.name} {chapter}
             </span>
@@ -160,9 +160,9 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       />
       <main className="mx-auto max-w-3xl px-6 pt-8">
         {current.failed ? (
-          <div className="mx-auto max-w-md rounded-2xl bg-card p-6 text-center">
+          <div className="mx-auto max-w-md rounded-3xl bg-card p-6 text-center">
             <p className="mb-4">This chapter didn’t load. Check your connection.</p>
-            <button onClick={() => setAttempt((n) => n + 1)} className="min-h-12 rounded-xl bg-accent px-6 font-semibold text-on-accent">
+            <button onClick={() => setAttempt((n) => n + 1)} className="min-h-12 rounded-full bg-accent px-6 font-medium text-on-accent">
               Try again
             </button>
           </div>

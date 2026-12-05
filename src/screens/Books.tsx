@@ -48,8 +48,8 @@ export function Books({ book }: { book?: string }) {
                   <a
                     key={n}
                     href={`#/read/${book}/${n}`}
-                    className={`flex aspect-square items-center justify-center rounded-xl text-lg font-medium tabular-nums ${
-                      here ? 'bg-accent text-on-accent' : 'bg-card hover:bg-line'
+                    className={`flex aspect-square items-center justify-center rounded-2xl text-lg font-medium tabular-nums transition-colors ${
+                      here ? 'bg-accent text-on-accent' : 'bg-card hover:bg-tonal'
                     }`}
                   >
                     {n}
@@ -71,7 +71,7 @@ export function Books({ book }: { book?: string }) {
           <li key={b.code}>
             <a
               href={`#/books/${b.code}`}
-              className={`flex min-h-12 items-center border-b border-line py-2 text-[17px] hover:text-accent ${
+              className={`flex min-h-14 items-center rounded-2xl px-4 py-2 text-[17px] transition-colors hover:bg-tonal ${
                 place?.book === b.code ? 'font-semibold text-accent' : ''
               }`}
             >
