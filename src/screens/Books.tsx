@@ -98,7 +98,7 @@ export function Books({ book }: { book?: string }) {
             <ArrowLeft size={22} />
           </IconLink>
         }
-        title={<h1 className="text-base font-semibold">Bible</h1>}
+        title={<h1 className="text-base font-semibold">Books of the Bible</h1>}
       />
       <main className="mx-auto max-w-5xl px-5 py-6 lg:py-10">
         {section('Old Testament', BOOKS.filter((b) => b.testament === 'OT'))}

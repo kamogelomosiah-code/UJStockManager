@@ -91,7 +91,8 @@ export function createMockMasterApi({ key = 'dev-key', logCodes = false } = {}) 
         return send(200, { ok: true });
       }
       if (req.method === 'POST' && path === '/ai/chat') {
-        const words = `About this passage: ${String(body.prompt).split('\n')[0]} — a short pretend explanation for testing.`.split(' ');
+        const lines = String(body.prompt).split('\n');
+        const words = `About this passage: ${lines[0]} — a short pretend explanation for testing.\n\n**You asked:** ${lines.at(-1)}`.split(' ');
         if (!body.stream) return send(200, { reply: words.join(' '), model: 'mock', ms: 1 });
         res.writeHead(200, { 'content-type': 'text/event-stream' });
         let full = '';

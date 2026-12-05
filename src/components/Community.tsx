@@ -1,6 +1,6 @@
 import { MessageCircleHeart, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { BOOK_BY_CODE } from '../data/books.ts';
+import { BOOK_BY_CODE, refName } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { deletePost, feedChanged, listPosts, onFeedChange, useCommunityAvailable, type Post } from '../lib/community.ts';
 import { formatRef } from '../lib/refs.ts';
@@ -114,7 +114,7 @@ function Empty({ text }: { text: string }) {
 export function PostCard({ post, onDelete }: { post: Post; onDelete?: () => void }) {
   const [confirm, setConfirm] = useState(false);
   const book = BOOK_BY_CODE[post.book];
-  const reference = book ? formatRef(book.name, post.chapter, post.verses) : post.book;
+  const reference = book ? formatRef(refName(post.book), post.chapter, post.verses) : post.book;
   return (
     <article className="rounded-3xl bg-card p-5">
       <header className="mb-3 flex items-center gap-3">

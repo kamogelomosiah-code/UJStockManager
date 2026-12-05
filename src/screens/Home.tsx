@@ -4,7 +4,7 @@ import { BookGrid } from '../components/BookGrid.tsx';
 import { CommunityFeed } from '../components/Community.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { APP_NAME } from '../config.ts';
-import { BOOK_BY_CODE } from '../data/books.ts';
+import { refName } from '../data/books.ts';
 import { VERSE_OF_DAY } from '../data/verseOfDay.ts';
 import { greeting, pickForDay } from '../lib/daily.ts';
 import { usePlace } from '../lib/place.ts';
@@ -23,7 +23,7 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
   const account = useAccount();
   const [now] = useState(() => new Date());
   const verse = pickForDay(VERSE_OF_DAY, now);
-  const reference = `${BOOK_BY_CODE[verse.book].name} ${verse.chapter}:${verse.verse}`;
+  const reference = `${refName(verse.book)} ${verse.chapter}:${verse.verse}`;
 
   return (
     <div className="min-h-dvh">
@@ -71,7 +71,7 @@ export function Home({ tab }: { tab: 'read' | 'community' }) {
               <span className="min-w-0 flex-1">
                 <span className="block text-base font-semibold">Continue reading</span>
                 <span className="block text-sm opacity-85">
-                  {BOOK_BY_CODE[place.book].name} {place.chapter}:{place.verse}
+                  {refName(place.book)} {place.chapter}:{place.verse}
                 </span>
               </span>
               <ArrowRight size={18} className="shrink-0 opacity-80" />

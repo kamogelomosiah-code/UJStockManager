@@ -4,7 +4,7 @@ import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
-import { BOOK_BY_CODE, BOOKS, bookIndex } from '../data/books.ts';
+import { BOOK_BY_CODE, BOOKS, bookIndex, refName } from '../data/books.ts';
 import { DEFAULT_TRANSLATION, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { useAiAvailable } from '../lib/ai.ts';
@@ -139,9 +139,21 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     },
     [book, chapter, chapters, current.counts],
   );
-  const toggle = (v: number) => {
+  const lastTapped = useRef(0);
+  const toggle = (v: number, range: boolean) => {
     if (window.getSelection()?.toString()) return; // the reader is selecting text, not tapping a verse
-    setSelected((s) => (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]));
+    navigator.vibrate?.(8); // a tiny tap on Android phones; ignored elsewhere
+    const from = lastTapped.current; // read now: React may run the update below after this function returns
+    setSelected((s) => {
+      // Shift-click on a computer chooses every verse between the last one and this one.
+      if (range && s.length && from) {
+        const [a, b] = [Math.min(from, v), Math.max(from, v)];
+        const span = Array.from({ length: b - a + 1 }, (_, i) => a + i).filter((n) => verses?.[n - 1]);
+        return [...new Set([...s, ...span])];
+      }
+      return s.includes(v) ? s.filter((x) => x !== v) : [...s, v];
+    });
+    lastTapped.current = v;
   };
   const chosen = useMemo(() => {
     if (!selected.length || !verses) return null;
@@ -151,7 +163,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     return {
       nums,
       refs,
-      reference: formatRef(meta.name, chapter, nums),
+      reference: formatRef(refName(book), chapter, nums),
       text: nums.map((v) => verses[v - 1]).filter(Boolean).join(' '),
       current: colors.size === 1 ? [...colors][0] : null,
     };
@@ -162,6 +174,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return; // Escape closes the open sheet, not the selection
       if (e.key === 'Escape') setSelected([]);
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest('input, textarea')) return;
       if (e.key === 'ArrowLeft' && prev) navigate(readPath(prev.book, prev.chapter));
@@ -184,7 +197,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           {dir === -1 ? 'Previous' : 'Next'}
           <span className="hidden font-normal opacity-80 sm:inline">
             {' · '}
-            {BOOK_BY_CODE[target.book].name} {target.chapter}
+            {refName(target.book)} {target.chapter}
           </span>
         </span>
         {dir === 1 && <ChevronRight size={18} />}
@@ -202,9 +215,9 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           </IconLink>
         }
         title={
-          <a href={link(`/books/${book}`)} aria-label={`${meta.name} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
+          <a href={link(`/books/${book}`)} aria-label={`${refName(book)} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
             <span className="truncate">
-              {meta.name} {chapter}
+              {refName(book)} {chapter}
             </span>
             <ChevronDown size={16} className="shrink-0 text-muted" />
           </a>
@@ -251,7 +264,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
         ) : (
           <>
             <h1 className="mb-2 text-center text-2xl font-semibold lg:text-3xl">
-              {meta.name} {chapter}
+              {refName(book)} {chapter}
             </h1>
             <div className="mb-6 flex h-10 justify-center">
               {ai && (
@@ -271,7 +284,8 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                   <span
                     key={i}
                     data-verse={i + 1}
-                    onClick={() => toggle(i + 1)}
+                    onClick={(e) => toggle(i + 1, e.shiftKey)}
+                    onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                     className={`verse ${highlights[refOf(book, chapter, i + 1)] ? `hl-${highlights[refOf(book, chapter, i + 1)]}` : ''} ${
                       selected.includes(i + 1) ? 'is-selected' : ''
                     }`}
@@ -300,7 +314,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       </main>
       {explainChapter && verses && (
         <ExplainSheet
-          reference={`${meta.name} ${chapter}`}
+          reference={`${refName(book)} ${chapter}`}
           text={(() => {
             const all = verses.filter(Boolean).join(' ');
             return all.length > 3800 ? `${all.slice(0, 3800)}…` : all;
