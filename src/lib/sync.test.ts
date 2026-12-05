@@ -1,0 +1,55 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { reconcile } from './sync.ts';
+import type { Place, Prefs } from './types.ts';
+
+const prefs = (over: Partial<Prefs> = {}): Prefs => ({ textSize: 'medium', theme: 'light', name: '', updatedAt: 0, ...over });
+const place = (updatedAt: number, over: Partial<Place> = {}): Place => ({ book: 'JHN', chapter: 3, verse: 16, updatedAt, ...over });
+
+test('a new account takes the place and settings from this device', () => {
+  const r = reconcile({ place: place(100), prefs: prefs({ name: 'Nadine', updatedAt: 50 }) }, null);
+  assert.equal(r.pushPlace, true);
+  assert.equal(r.pushPrefs, true);
+  assert.equal(r.place?.updatedAt, 100);
+});
+
+test('a newer place on the account replaces an older one on the device', () => {
+  const remote = { lastBook: 'PSA', lastChapter: 23, lastVerse: 4, updatedAt: 200 };
+  const r = reconcile({ place: place(100), prefs: prefs() }, remote);
+  assert.deepEqual(r.place, { book: 'PSA', chapter: 23, verse: 4, updatedAt: 200 });
+  assert.equal(r.pushPlace, false);
+});
+
+test('a newer place on the device is pushed to the account', () => {
+  const remote = { lastBook: 'PSA', lastChapter: 23, lastVerse: 4, updatedAt: 100 };
+  const r = reconcile({ place: place(200), prefs: prefs() }, remote);
+  assert.equal(r.place?.book, 'JHN');
+  assert.equal(r.pushPlace, true);
+});
+
+test('a device that never read anything adopts the account place', () => {
+  const remote = { lastBook: 'GEN', lastChapter: 1, lastVerse: 1, updatedAt: 5 };
+  const r = reconcile({ place: null, prefs: prefs() }, remote);
+  assert.equal(r.place?.book, 'GEN');
+  assert.equal(r.pushPlace, false);
+});
+
+test('untouched defaults never overwrite saved settings', () => {
+  const remote = { name: 'Nadine', textSize: 'large' as const, theme: 'dark' as const, prefsUpdatedAt: 300 };
+  const r = reconcile({ place: null, prefs: prefs() }, remote);
+  assert.deepEqual(r.prefs, { textSize: 'large', theme: 'dark', name: 'Nadine', updatedAt: 300 });
+  assert.equal(r.pushPrefs, false);
+});
+
+test('newer settings on the device win, older ones lose', () => {
+  const remote = { name: 'Old', textSize: 'small' as const, theme: 'light' as const, prefsUpdatedAt: 100 };
+  assert.equal(reconcile({ place: null, prefs: prefs({ name: 'New', updatedAt: 200 }) }, remote).prefs.name, 'New');
+  assert.equal(reconcile({ place: null, prefs: prefs({ name: 'New', updatedAt: 50 }) }, remote).prefs.name, 'Old');
+});
+
+test('bad values from the account are ignored', () => {
+  const remote = { textSize: 'huge' as never, theme: 'blue' as never, prefsUpdatedAt: 10 };
+  const r = reconcile({ place: null, prefs: prefs({ textSize: 'large' }) }, remote);
+  assert.equal(r.prefs.textSize, 'large');
+  assert.equal(r.prefs.theme, 'light');
+});

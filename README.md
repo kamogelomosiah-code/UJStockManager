@@ -1,23 +1,21 @@
-# Bible Online
+# Daily Bible
 
-Read the Bible on the web, in many translations, on a phone or a computer.
-This is the first, reading-only version. AI features come next (see [Getting ready for AI](#getting-ready-for-ai)).
+A simple, clean Bible reader. Open it, see a greeting and a verse of the day, then go straight into the Bible and carry on where you left off.
+No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
 
 The old **Stock & Sell** shop app is kept, unchanged, in [`archive/stock-app/`](archive/stock-app/).
 
-## What it does
+## What it does (version 1)
 
 | | |
 | --- | --- |
-| **Read** | All 66 books, one chapter at a time, in a clean serif layout. Previous / next chapter buttons (they carry on into the next book), arrow keys on a computer, big side arrows on wide screens |
-| **Go to** | Tap the book name: pick a book, then a chapter. Or type a reference such as `John 3:16`, `jn 3 16`, `1 Cor 13`, `Ps 23` and press Enter |
-| **Translations** | 11 public-domain translations in English, Spanish, French and German (list below). Switching keeps your place |
-| **Compare** | Show a second translation verse by verse: side by side on a computer, one under the other on a phone |
-| **Verses** | Tap verses to select them, then **Copy** or **Share** (with the reference and a link) |
-| **Links** | Every chapter and verse has its own address, e.g. `#/KJV/JHN/3/16`, so a link opens right at that verse |
-| **Comfort** | Text size, light / sepia / dark themes, one verse per line or flowing paragraphs. The app remembers your settings and where you stopped reading |
+| **Home** | Greeting by time of day and first name, the verse of the day (one of 365, picked by day of the year) over a calm picture that changes daily, **Continue reading** and **Open Bible** |
+| **Bible reader** | Old / New Testament book list, chapter grid, the full chapter with small verse numbers, Previous / Next (carries on across books), tap the title to go back to the books |
+| **Save my place** | Remembers book, chapter and the verse at the top of the screen. Saved on the device at once (works offline and without an account); synced to the account at most every 4 seconds when signed in |
+| **Accounts** | Sign up, sign in, sign out and "Forgot password?" with email and password (Firebase Authentication, verification email on sign-up). Optional: reading never needs one |
+| **Settings** | Text size (small / medium / large), light or dark, first name. Synced when signed in |
 
-There is no backend and no sign-in: the whole site is static files, so it can be hosted for free (GitHub Pages and Render are set up, see below).
+Not in version 1 (the spec's "later" list): bookmarks, highlights, search, reading plans, more translations in the app, reminders, sharing as an image. AI features come after that.
 
 ## Run it
 
@@ -25,83 +23,68 @@ Needs Node.js 20 or newer.
 
 ```bash
 npm install
-npm run dev        # http://localhost:3000
-npm test           # reference parser tests
-npm run build      # static site in dist/
+npm run dev          # http://localhost:3000
+npm run dev:demo     # same, with pretend accounts kept in the browser, to try sign-in without Firebase
+npm test             # unit tests
+npm run build        # static site in dist/
+npm start            # serves dist/ on $PORT (what Render runs)
 ```
 
-## Put it online
+## Turning on real accounts
 
-`.github/workflows/deploy.yml` builds the app and publishes `dist/` to the `gh-pages` branch on every push to `main`.
-This repository already serves GitHub Pages from `gh-pages`, so after merging, the app appears at
-**https://kamogelomosiah-code.github.io/UJStockManager/**. (If it doesn't, open the repository's
-*Settings → Pages* and check that the source is the `gh-pages` branch, `/ (root)` folder.)
+Without settings, the app works with no sign-in screens needed. To switch on sign up, sign in and syncing across devices, follow
+**[docs/FIREBASE-SETUP.md](docs/FIREBASE-SETUP.md)** (create a free Firebase project, publish [`firestore.rules`](firestore.rules), and set four
+`VITE_FIREBASE_*` variables on GitHub and Render).
 
-**Render (web service):** build command `npm install && npm run build`, start command `npm start`. `server.mjs` is a tiny
-dependency-free Node server that serves `dist/` on Render's `PORT`, with gzip and caching. A Render *Static Site*
-(publish directory `dist`) also works and needs no start command.
+## Hosting
 
-Any other static host works too (Netlify, Vercel, Cloudflare Pages): build command `npm run build`, output folder `dist`.
+The site is static files, so any host works. This repository is set up for:
 
-## Translations and licences
+- **GitHub Pages:** `.github/workflows/deploy.yml` builds and publishes to the `gh-pages` branch on every push to `main`
+  (https://kamogelomosiah-code.github.io/UJStockManager/).
+- **Render (web service):** build `npm install && npm run build`, start `npm start`. `server.mjs` is a small dependency-free server for `dist/`.
+- **Firebase Hosting:** `firebase.json` is ready: `npm run build && firebase deploy`.
 
-Every bundled translation is public domain, so the text can be published, copied and shared freely.
-The text comes from [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases) and is converted by
-`scripts/build_bible_data.py` into one small file per book (`public/bibles/<translation>/<BOOK>.json`), so a chapter loads instantly.
+All pages use `#/…` addresses (for example `#/read/JHN/3/16`), so no server rules are needed anywhere.
 
-| Code | Translation | Language | Status |
-| --- | --- | --- | --- |
-| BSB | Berean Standard Bible (2022) | English | Dedicated to the public domain, April 2023 |
-| KJV | King James Version (1769) | English | Public domain (in the UK, Crown copyright via Letters Patent; reading online is fine, printing for sale in the UK needs permission) |
-| NHEB | New Heart English Bible | English | Dedicated to the public domain |
-| ASV | American Standard Version (1901) | English | Public domain |
-| BBE | Bible in Basic English (1949/1964) | English | Public domain in the US |
-| YLT | Young's Literal Translation (1898) | English | Public domain |
-| WBT | Webster Bible (1833) | English | Public domain |
-| GNV | Geneva Bible (1599) | English | Public domain |
-| RV1909 | Reina-Valera (1909) | Español | Public domain |
-| BBB | Bible Bovet Bonnet (1900) | Français | Public domain |
-| ELB1905 | Elberfelder (1905) | Deutsch | Public domain |
+## Bible text and licences
 
-Popular modern translations such as the NIV, ESV, NKJV and NLT are **copyrighted**. They can only be shown with a licence from
-their publishers (for example through API.Bible, which needs an account and has display rules). Translations in South African
-languages (isiZulu, Afrikaans, Sesotho and others) are also mostly under copyright by the Bible Society of South Africa; they can
-be added the same way once a licence or a free source is found.
+The text is stored with the app (no API, so it is fast and works offline) and loaded one book at a time from `public/bibles/<translation>/<BOOK>.json`.
+The reader uses the **Berean Standard Bible (BSB)**, a modern translation dedicated to the public domain in 2023. Ten more public-domain
+translations are already bundled and ready for a later translation picker: KJV, NHEB (a World English Bible edition), ASV, BBE, YLT, Webster,
+Geneva 1599, Reina-Valera 1909 (Spanish), Bovet-Bonnet 1900 (French) and Elberfelder 1905 (German); see `src/data/translations.ts`.
+The source is [scrollmapper/bible_databases](https://github.com/scrollmapper/bible_databases), converted by `scripts/build_bible_data.py`.
+Popular modern translations (NIV, ESV, NLT, NKJV) and most South African language Bibles are copyrighted and need a licence.
 
-To add another public-domain translation: add its id to `TRANSLATIONS` in `scripts/build_bible_data.py`, download its JSON from
-scrollmapper's `formats/json/` folder, run `python3 scripts/build_bible_data.py <download folder>`, and add a line to
-`src/data/translations.ts` and to the table above.
+## Pictures and verses
+
+- The **365 verses of the day** are chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, it writes `src/data/verseOfDay.ts` from the bundled BSB text and skips anything that is not in it).
+- The **24 daily pictures** in `public/backgrounds/` are calm landscapes drawn by `scripts/build_backgrounds.py` (sky, hills, fields, water, mountains; dawn to dusk). To use photos instead, add the files and list them in `src/data/backgrounds.ts`.
 
 ## How the code is laid out
 
 ```
 src/
-  App.tsx                    page: top bar, chapter, prev/next, selection bar
-  components/
-    Reader.tsx               the chapter text (single or compare view)
-    Navigator.tsx            book / chapter picker and reference search
-    TranslationPicker.tsx    translation list
-    SettingsPanel.tsx        text size, theme, layout, compare
-    Sheet.tsx                the pop-up panel used by the three above
-  data/
-    books.ts                 the 66 books: codes, names, abbreviations
-    translations.ts          bundled translations and their licences
+  App.tsx, main.tsx          page chrome, theme, which screen is showing
+  config.ts                  app name, translation, Firebase settings (from VITE_* variables)
+  screens/                   Home, Books (list + chapter grid), Reader, Settings, Auth
+  state/account.tsx          signed-in user; starts syncing while signed in
+  cloud/                     account service: firebase.ts (real), memory.ts (demo only), errors.ts
   lib/
-    bible.ts                 loads text; getPassage() is the one way to read Bible text
-    reference.ts             reads "John 3:16" style references
-    location.ts              current place, kept in the address and remembered
-    settings.ts              reading settings, remembered on the device
-public/bibles/               the Bible text, one JSON file per book
-scripts/build_bible_data.py  makes public/bibles from the source files
+    bible.ts                 loads Bible text; getPassage() is the one way to read it
+    place.ts, prefs.ts       saved place and settings (localStorage)
+    sync.ts, syncRunner.ts   which copy wins, and when changes are sent to the account
+    daily.ts                 greeting, day of year, picking the verse and picture
+    router.ts                #/… pages
+  data/                      books, translations, verse of the day, backgrounds
+public/bibles/               Bible text, one JSON file per book per translation
+public/backgrounds/          daily pictures
+firestore.rules, firebase.json
 archive/stock-app/           the previous project
 ```
 
 ## Getting ready for AI
 
-Nothing AI-related is built yet. The app is shaped so it can be added without rework:
-
-- `getPassage(translation, book, chapter, from, to)` in `src/lib/bible.ts` returns any passage as plain verses, ready to send to a model.
-- Verse selection already exists, so "Explain these verses", "Compare translations" or "Ask a question about this chapter" can be a button on the selection bar.
-- References are parsed in one place (`src/lib/reference.ts`), so an AI answer that cites "Romans 8:28" can be turned into a link.
-- AI calls need an API key, which must never be in the browser. When AI is added, add a small server (or serverless function) that holds
-  the key and that the app calls; the static reader keeps working on its own.
+Nothing AI-related is built. `getPassage(translation, book, chapter, from, to)` returns any passage as plain verses for a model to read, and the saved
+place is one function call away. AI calls need an API key that must never be in the browser, so they will go through a small server or cloud function
+that checks the signed-in user; the static reader keeps working on its own.
