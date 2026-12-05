@@ -12,8 +12,10 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
+  '.webmanifest': 'application/manifest+json; charset=utf-8',
 };
-const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml', '.webmanifest']);
 
 /** Serves the built site from `root` (a folder path ending in a separator), with gzip, caching and a fallback to index.html. */
 export function createStatic(root) {
@@ -40,8 +42,19 @@ export function createStatic(root) {
       res.writeHead(405, { Allow: 'GET, HEAD' }).end();
       return;
     }
-    // Unknown paths get the app itself; it reads its place from the #/... part of the address.
-    const found = fileFor(req.url || '/') || fileFor('/index.html');
+    // Chapters and books have their own pre-built pages. A verse address (/read/JHN/3/16) gets its chapter's page;
+    // anything else gets the app with a 404 status, so search engines don't index made-up addresses.
+    const urlPath = (req.url || '/').split('?')[0];
+    let found = fileFor(urlPath);
+    let status = 200;
+    if (!found && !extname(urlPath)) {
+      const parts = urlPath.split('/').filter(Boolean);
+      for (let n = parts.length - 1; n > 0 && !found; n--) found = fileFor(`/${parts.slice(0, n).join('/')}/index.html`);
+    }
+    if (!found) {
+      found = fileFor('/404.html') || fileFor('/index.html');
+      status = 404;
+    }
     if (!found) {
       res.writeHead(500, { 'Content-Type': 'text/plain' }).end('dist/ is missing: run npm run build first.');
       return;
@@ -61,7 +74,7 @@ export function createStatic(root) {
     const gzip = COMPRESS.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
     if (gzip) headers['Content-Encoding'] = 'gzip';
     else headers['Content-Length'] = found.st.size;
-    res.writeHead(200, headers);
+    res.writeHead(status, headers);
     if (req.method === 'HEAD') {
       res.end();
       return;

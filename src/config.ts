@@ -1,7 +1,7 @@
 /** Settings that differ per deployment. Everything comes from VITE_* variables at build time (see .env.example). */
 export const APP_NAME: string = import.meta.env.VITE_APP_NAME || 'Daily Bible';
 
-/** The translation the reader uses. All translations in public/bibles are public domain. */
+/** The translation the reader uses. Every translation in public/bibles is public domain or openly licensed. */
 export const DEFAULT_TRANSLATION = 'BSB';
 
 /**

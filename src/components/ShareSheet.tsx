@@ -1,7 +1,8 @@
 import { Check, Send, Share2 } from 'lucide-react';
 import { useState } from 'react';
+import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { createPost, feedChanged, useCommunityAvailable } from '../lib/community.ts';
-import { readPath } from '../lib/router.ts';
+import { link, readPath } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 import { Sheet } from './Sheet.tsx';
 
@@ -25,6 +26,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
   const [sent, setSent] = useState(false);
+  const abbr = TRANSLATION_BY_ID[translation]?.abbr ?? translation;
 
   const post = async () => {
     setBusy(true);
@@ -41,12 +43,12 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
   };
 
   const sendToFriend = async () => {
-    const link = `${location.origin}${location.pathname}#${readPath(book, chapter, verses[0])}`;
-    const message = `“${text}”\n${reference} (${translation})`;
+    const url = `${location.origin}${link(readPath(book, chapter, verses[0]))}`;
+    const message = `“${text}”\n${reference} (${abbr})`;
     try {
-      if (navigator.share) await navigator.share({ title: reference, text: message, url: link });
+      if (navigator.share) await navigator.share({ title: reference, text: message, url });
       else {
-        await navigator.clipboard.writeText(`${message}\n${link}`);
+        await navigator.clipboard.writeText(`${message}\n${url}`);
         setSent(true);
       }
     } catch {
@@ -61,7 +63,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
       <blockquote className="mb-5 rounded-2xl bg-card p-4">
         <p className="line-clamp-5 font-serif text-[16px] leading-relaxed">{text}</p>
         <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-accent">
-          {reference} · {translation}
+          {reference} · {abbr}
         </p>
       </blockquote>
 
@@ -72,7 +74,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
           </p>
           <p className="mt-1 text-sm opacity-90">It’s on the home page under Community.</p>
           <div className="mt-3 flex gap-2">
-            <a href="#/community" className="h-10 rounded-full bg-accent px-4 text-sm font-semibold leading-10 text-on-accent">
+            <a href={link('/community')} className="h-10 rounded-full bg-accent px-4 text-sm font-semibold leading-10 text-on-accent">
               See it
             </a>
             <button onClick={onPosted} className="h-10 rounded-full px-4 text-sm font-medium hover:bg-page/40">
@@ -107,7 +109,7 @@ export function ShareSheet({ book, chapter, verses, reference, text, translation
           ) : account.available ? (
             <div className="mt-3 rounded-2xl bg-card p-4 text-sm">
               <p className="mb-3 text-subtle">Sign in to post to the community. Reading and highlighting never need an account.</p>
-              <a href="#/signin" className="inline-block h-10 rounded-full bg-accent px-5 font-semibold leading-10 text-on-accent">
+              <a href={link('/signin')} className="inline-block h-10 rounded-full bg-accent px-5 font-semibold leading-10 text-on-accent">
                 Sign in
               </a>
             </div>

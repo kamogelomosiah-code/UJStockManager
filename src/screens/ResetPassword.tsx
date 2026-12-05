@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { checkCredentials, friendlyAuthError } from '../cloud/errors.ts';
 import { LinkButton, PrimaryButton, TopBar } from '../components/ui.tsx';
-import { navigate } from '../lib/router.ts';
+import { link, navigate } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 
 const field = 'h-12 w-full rounded-2xl border-2 border-line bg-card px-4 text-base outline-none transition-colors focus:border-accent';
@@ -31,7 +31,7 @@ export function ResetPassword({ email: start }: { email: string }) {
       <Shell>
         <div className="space-y-4 text-center">
           <p className="text-subtle">Resetting a password isn’t switched on for this site yet.</p>
-          <LinkButton href="#/signin">Go to sign in</LinkButton>
+          <LinkButton href={link('/signin')}>Go to sign in</LinkButton>
         </div>
       </Shell>
     );

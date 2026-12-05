@@ -90,6 +90,11 @@ export const BOOKS: Book[] = [
 
 export const BOOK_BY_CODE: Record<string, Book> = Object.fromEntries(BOOKS.map((bk) => [bk.code, bk]));
 
+/** The name used before a chapter number: "Psalm 23", not "Psalms 23". */
+export function refName(code: string): string {
+  return code === 'PSA' ? 'Psalm' : (BOOK_BY_CODE[code]?.name ?? code);
+}
+
 export function bookIndex(code: string): number {
   return BOOKS.findIndex((bk) => bk.code === code);
 }

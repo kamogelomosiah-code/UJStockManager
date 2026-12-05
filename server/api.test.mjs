@@ -190,6 +190,19 @@ test('AI: explains a passage as a stream, and refuses empty requests', async () 
   assert.equal(bad.body.error.code, 'ai/bad-request');
   const noQ = await call('POST', '/api/ai/explain', { kind: 'question', reference: 'John 3:16', text: 'x' });
   assert.equal(noQ.status, 400);
+  const odd = await call('POST', '/api/ai/explain', { kind: 'toString', reference: 'John 3:16', text: 'x' });
+  assert.equal(odd.status, 400);
+});
+
+test('AI: answers the reader’s own question', async () => {
+  const res = await fetch(base + '/api/ai/explain', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'question', reference: 'John 3:16', text: 'For God so loved the world', translation: 'BSB', question: 'Who is speaking here?' }),
+  });
+  assert.equal(res.status, 200);
+  const events = (await res.text()).split('\n\n').filter(Boolean).map((l) => JSON.parse(l.replace(/^data: /, '')));
+  assert.match(events.filter((e) => e.delta).map((e) => e.delta).join(''), /Who is speaking here\?/);
 });
 
 test('community: anyone reads, signed-in readers post with their first name, and only they can remove it', async () => {

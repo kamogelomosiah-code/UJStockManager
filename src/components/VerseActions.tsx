@@ -1,8 +1,11 @@
-import { Check, Copy, Share2, Sparkles, X } from 'lucide-react';
+import { Check, Copy, SendHorizontal, Share2, Sparkles, X } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { explain, type ExplainKind } from '../lib/ai.ts';
+import { plainText } from '../lib/richText.ts';
 import { setHighlight } from '../lib/highlights.ts';
 import type { HighlightColor } from '../lib/types.ts';
+import { RichText } from './RichText.tsx';
 import { ShareSheet } from './ShareSheet.tsx';
 import { Sheet } from './Sheet.tsx';
 
@@ -22,6 +25,7 @@ interface Props {
   refs: string[];
   /** The colour all chosen verses share, if any. */
   current: HighlightColor | null;
+  /** Translation id (see src/data/translations.ts). */
   translation: string;
   ai: boolean;
   onDone: () => void;
@@ -32,10 +36,11 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
   const [explaining, setExplaining] = useState(false);
   const [sharing, setSharing] = useState(false);
   const [copied, setCopied] = useState(false);
+  const abbr = TRANSLATION_BY_ID[translation]?.abbr ?? translation;
 
   const copy = async () => {
     try {
-      await navigator.clipboard.writeText(`“${text}” ${reference} (${translation})`);
+      await navigator.clipboard.writeText(`“${text}” ${reference} (${abbr})`);
       setCopied(true);
       setTimeout(onDone, 700);
     } catch {
@@ -64,8 +69,12 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
                   }}
                   aria-label={current === c.id ? `Remove ${c.label.toLowerCase()} highlight` : `Highlight ${c.label.toLowerCase()}`}
                   aria-pressed={current === c.id}
-                  className={`swatch-${c.id} h-8 w-8 rounded-full border-2 transition active:scale-90 ${current === c.id ? 'border-ink' : 'border-transparent'}`}
-                />
+                  className={`swatch-${c.id} flex h-8 w-8 items-center justify-center rounded-full border-2 text-[#1f1f1f] transition hover:scale-110 active:scale-90 ${
+                    current === c.id ? 'border-ink' : 'border-transparent'
+                  }`}
+                >
+                  {current === c.id && <Check size={16} strokeWidth={3} />}
+                </button>
               ))}
             </div>
             <span className="flex-1" />
@@ -112,7 +121,11 @@ const KINDS: { id: Exclude<ExplainKind, 'question'>; label: string }[] = [
   { id: 'apply', label: 'Live it' },
 ];
 
+/** Questions offered once an answer is in, so going deeper is one tap. */
+const FOLLOW_UPS = ['Why does this matter?', 'What does this show about God?', 'How does this point to Jesus?', 'What did it mean to the first readers?'];
+
 export function ExplainSheet({ reference, text, translation, onClose }: { reference: string; text: string; translation: string; onClose: () => void }) {
+  const t = TRANSLATION_BY_ID[translation];
   const [kind, setKind] = useState<ExplainKind>('meaning');
   const [question, setQuestion] = useState('');
   const [asked, setAsked] = useState('');
@@ -120,10 +133,14 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
   const [state, setState] = useState<'loading' | 'done' | 'failed'>('loading');
   const [error, setError] = useState('');
   const [run, setRun] = useState(0);
+  const [expanded, setExpanded] = useState(false);
+  const [copied, setCopied] = useState(false);
   const cache = useRef(new Map<string, string>());
+  const top = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const key = `${kind}|${asked}`;
+    setCopied(false);
     const hit = cache.current.get(key);
     if (hit) {
       setAnswer(hit);
@@ -134,7 +151,7 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
     setAnswer('');
     setError('');
     setState('loading');
-    explain({ kind, reference, text, translation, question: kind === 'question' ? asked : undefined }, setAnswer, ctrl.signal).then(
+    explain({ kind, reference, text, translation: t?.name ?? translation, question: kind === 'question' ? asked : undefined }, setAnswer, ctrl.signal).then(
       (full) => {
         cache.current.set(key, full);
         setState('done');
@@ -146,68 +163,93 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
       },
     );
     return () => ctrl.abort();
-  }, [kind, asked, reference, text, translation, run]);
+  }, [kind, asked, reference, text, translation, t, run]);
 
-  const ask = (e: FormEvent) => {
-    e.preventDefault();
-    const q = question.trim();
-    if (!q) return;
-    setAsked(q);
+  const askQuestion = (q: string) => {
+    if (!q.trim()) return;
+    setAsked(q.trim());
     setKind('question');
+    setQuestion('');
+    top.current?.scrollIntoView({ block: 'start', behavior: 'smooth' });
   };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    askQuestion(question);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(`${reference}${t ? ` (${t.abbr})` : ''}\n\n${plainText(answer)}`);
+      setCopied(true);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+
+  const chip = (on: boolean) =>
+    `h-9 shrink-0 rounded-full border px-4 text-sm font-medium transition-colors ${on ? 'border-transparent bg-tonal text-on-tonal' : 'border-line hover:bg-card'}`;
 
   return (
     <Sheet
       title={
-        <span className="flex items-center gap-2">
-          <Sparkles size={18} className="text-accent" />
-          {reference}
+        <span className="flex min-w-0 items-center gap-2">
+          <Sparkles size={18} className="shrink-0 text-accent" />
+          <span className="truncate">{reference}</span>
+          {t && <span className="shrink-0 text-sm font-medium text-muted">{t.abbr}</span>}
         </span>
       }
       onClose={onClose}
       footer={
-        <form onSubmit={ask} className="flex items-center gap-2">
+        <form onSubmit={submit} className="flex items-center gap-2">
           <input
             value={question}
             onChange={(e) => setQuestion(e.target.value)}
             maxLength={300}
-            placeholder="Ask a question about this passage"
-            className="h-11 min-w-0 flex-1 rounded-full bg-card px-4 text-[15px] outline-none ring-accent focus:ring-2"
+            enterKeyHint="send"
+            aria-label="Ask your own question about this passage"
+            placeholder="Ask your own question"
+            className="h-12 min-w-0 flex-1 rounded-full bg-card px-5 text-[15px] outline-none ring-accent focus:ring-2"
           />
-          <button type="submit" disabled={!question.trim()} className="h-11 rounded-full bg-accent px-4 text-sm font-semibold text-on-accent disabled:opacity-40">
-            Ask
+          <button
+            type="submit"
+            disabled={!question.trim()}
+            aria-label="Ask"
+            className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-accent text-on-accent shadow-sm transition hover:brightness-110 active:scale-95 disabled:opacity-40 disabled:shadow-none"
+          >
+            <SendHorizontal size={19} />
           </button>
         </form>
       }
     >
-      <blockquote className="mb-4 line-clamp-3 border-l-4 border-tonal pl-3 font-serif text-[15px] italic text-subtle">{text}</blockquote>
-      <div className="mb-4 flex flex-wrap gap-2" role="tablist">
+      <div ref={top} className="scroll-mt-4" />
+      <button
+        onClick={() => setExpanded((x) => !x)}
+        aria-expanded={expanded}
+        className="mb-4 block w-full rounded-2xl bg-card px-4 py-3 text-left"
+      >
+        <span lang={t?.lang} dir={t?.dir} className={`font-serif text-[15px] leading-relaxed text-subtle ${expanded ? 'block' : 'line-clamp-3'}`}>
+          {text}
+        </span>
+        {text.length > 160 && <span className="mt-1 block text-xs font-semibold text-accent">{expanded ? 'Show less' : 'Show all'}</span>}
+      </button>
+
+      <div className="mb-5 flex flex-wrap gap-2" role="tablist" aria-label="What to explain">
         {KINDS.map((k) => (
-          <button
-            key={k.id}
-            role="tab"
-            aria-selected={kind === k.id}
-            onClick={() => setKind(k.id)}
-            className={`h-9 rounded-full border px-4 text-sm font-medium transition-colors ${
-              kind === k.id ? 'border-transparent bg-tonal text-on-tonal' : 'border-line hover:bg-card'
-            }`}
-          >
+          <button key={k.id} role="tab" aria-selected={kind === k.id} onClick={() => setKind(k.id)} className={chip(kind === k.id)}>
             {k.label}
           </button>
         ))}
         {asked && (
-          <button
-            role="tab"
-            aria-selected={kind === 'question'}
-            onClick={() => setKind('question')}
-            className={`h-9 max-w-full truncate rounded-full border px-4 text-sm font-medium ${kind === 'question' ? 'border-transparent bg-tonal text-on-tonal' : 'border-line hover:bg-card'}`}
-          >
+          <button role="tab" aria-selected={kind === 'question'} onClick={() => setKind('question')} className={chip(kind === 'question')}>
             Your question
           </button>
         )}
       </div>
-      {kind === 'question' && <p className="mb-2 text-sm font-semibold">{asked}</p>}
-      <div aria-live="polite" className="min-h-24 whitespace-pre-line text-[16px] leading-relaxed">
+
+      {kind === 'question' && (
+        <p className="mb-4 ml-auto w-fit max-w-[85%] rounded-3xl rounded-br-md bg-tonal px-4 py-2.5 text-[15px] text-on-tonal">{asked}</p>
+      )}
+
+      <div aria-live="polite" aria-busy={state === 'loading'} className="min-h-24 text-[16px] leading-relaxed">
         {state === 'failed' ? (
           <div className="rounded-2xl bg-card p-4">
             <p className="mb-3">{error}</p>
@@ -216,10 +258,10 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
             </button>
           </div>
         ) : answer ? (
-          <>
-            {answer}
-            {state === 'loading' && <span className="ml-0.5 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-accent align-middle" />}
-          </>
+          <RichText
+            text={answer}
+            tail={state === 'loading' ? <span className="ml-1 inline-block h-4 w-1.5 animate-pulse rounded-sm bg-accent align-middle" /> : null}
+          />
         ) : (
           <div className="space-y-2.5" aria-label="Thinking">
             {[92, 86, 95, 60].map((w, i) => (
@@ -228,7 +270,30 @@ export function ExplainSheet({ reference, text, translation, onClose }: { refere
           </div>
         )}
       </div>
-      {state === 'done' && <p className="mt-4 text-xs text-muted">Written by AI. It can make mistakes, so read it alongside the passage.</p>}
+
+      {state === 'done' && (
+        <>
+          <div className="mt-4 flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-xs text-muted">Written by AI. It can make mistakes, so read it alongside the passage.</p>
+            <button onClick={copy} className="flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-medium text-accent hover:bg-tonal">
+              {copied ? <Check size={16} /> : <Copy size={16} />}
+              {copied ? 'Copied' : 'Copy'}
+            </button>
+          </div>
+          <div className="mt-5">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-widest text-muted">Go deeper</p>
+            <div className="flex flex-wrap gap-2">
+              {FOLLOW_UPS.filter((q) => q !== asked)
+                .slice(0, 3)
+                .map((q) => (
+                  <button key={q} onClick={() => askQuestion(q)} className="rounded-2xl border border-line px-3.5 py-2 text-left text-sm transition-colors hover:bg-card">
+                    {q}
+                  </button>
+                ))}
+            </div>
+          </div>
+        </>
+      )}
     </Sheet>
   );
 }

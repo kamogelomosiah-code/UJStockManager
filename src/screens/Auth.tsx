@@ -1,9 +1,9 @@
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { checkCredentials, friendlyAuthError } from '../cloud/errors.ts';
 import { IconLink, LinkButton, PrimaryButton, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
-import { navigate } from '../lib/router.ts';
+import { link, navigate } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 
 const field = 'h-12 w-full rounded-2xl border-2 border-line bg-card px-4 text-base outline-none transition-colors focus:border-accent';
@@ -15,12 +15,13 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const shell = (body: React.ReactNode) => (
     <div className="min-h-dvh">
       <TopBar
         left={
-          <IconLink href="#/" label="Back to home">
+          <IconLink href={link('/')} label="Back to home">
             <ArrowLeft size={22} />
           </IconLink>
         }
@@ -37,7 +38,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
     return shell(
       <div className="space-y-4 text-center">
         <p className="text-subtle">Accounts aren’t switched on for this site yet. You can read the whole Bible without one.</p>
-        <LinkButton href="#/">Back to home</LinkButton>
+        <LinkButton href={link('/')}>Back to home</LinkButton>
       </div>,
     );
   }
@@ -47,7 +48,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         <p>
           You’re signed in as <strong className="break-all">{account.user.email}</strong>.
         </p>
-        <LinkButton href="#/">Go to home</LinkButton>
+        <LinkButton href={link('/')}>Go to home</LinkButton>
       </div>,
     );
   }
@@ -71,6 +72,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
   return shell(
     <form onSubmit={submit} noValidate className="space-y-5">
       <div>
+        <img src={`${import.meta.env.BASE_URL}icons/icon.svg`} alt="" className="mb-5 h-12 w-12 rounded-2xl" />
         <h1 className="text-2xl font-semibold">{creating ? 'Create your account' : 'Welcome back'}</h1>
         <p className="mt-2 text-subtle">
           {creating ? `Keep your place in ${APP_NAME} on every device.` : 'Sign in to pick up where you left off.'}
@@ -90,14 +92,25 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
       </label>
       <label className="block">
         <span className="mb-1.5 block text-sm font-medium">Password</span>
-        <input
-          type="password"
-          autoComplete={creating ? 'new-password' : 'current-password'}
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-          className={field}
-          required
-        />
+        <span className="relative block">
+          <input
+            type={showPassword ? 'text' : 'password'}
+            autoComplete={creating ? 'new-password' : 'current-password'}
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            className={`${field} pr-14`}
+            required
+          />
+          <button
+            type="button"
+            onClick={() => setShowPassword((s) => !s)}
+            aria-label={showPassword ? 'Hide password' : 'Show password'}
+            aria-pressed={showPassword}
+            className="absolute right-1.5 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-subtle hover:bg-tonal"
+          >
+            {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
+          </button>
+        </span>
         {creating && <span className="mt-1.5 block text-sm text-subtle">At least 8 characters</span>}
       </label>
 
@@ -111,14 +124,14 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
       <div className="flex flex-col items-center gap-3 text-sm">
         {!creating && account.cloud?.capabilities.email && (
-          <a href={`#/reset?email=${encodeURIComponent(email.trim())}`} className="font-medium text-accent underline-offset-2 hover:underline">
+          <a href={link(`/reset?email=${encodeURIComponent(email.trim())}`)} className="font-medium text-accent underline-offset-2 hover:underline">
             Forgot password?
           </a>
         )}
-        <a href={creating ? '#/signin' : '#/signup'} className="font-medium text-accent underline-offset-2 hover:underline">
+        <a href={creating ? link('/signin') : link('/signup')} className="font-medium text-accent underline-offset-2 hover:underline">
           {creating ? 'Already have an account? Sign in' : 'New here? Create an account'}
         </a>
-        <a href="#/" className="text-subtle underline-offset-2 hover:underline">
+        <a href={link('/')} className="text-subtle underline-offset-2 hover:underline">
           Keep reading without an account
         </a>
       </div>

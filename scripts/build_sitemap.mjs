@@ -1,8 +1,6 @@
-// Writes the site map: public/sitemap.xml + public/robots.txt (for search engines) and docs/SITEMAP.md (every page, for people).
+// Writes docs/SITEMAP.md: every page of the site, for people. (sitemap.xml and robots.txt for search engines
+// are made at build time by scripts/prerender.mjs, because they need the site's address.)
 // Run: node scripts/build_sitemap.mjs [site address]   (default https://mybible.space/)
-//
-// Pages are #/… addresses. Search engines drop everything after the #, so every page is the same URL to them:
-// sitemap.xml lists the one address they can index. docs/SITEMAP.md lists every page a person can open.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -16,22 +14,7 @@ if (books.length !== 66) throw new Error(`expected 66 books, found ${books.lengt
 const totalChapters = books.reduce((n, b) => n + b.chapters, 0);
 const today = new Date().toISOString().slice(0, 10);
 
-writeFileSync(
-  here('public/sitemap.xml'),
-  `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-  <url>
-    <loc>${site}</loc>
-    <lastmod>${today}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>
-</urlset>
-`,
-);
-writeFileSync(here('public/robots.txt'), `User-agent: *\nAllow: /\nDisallow: /api/\n\nSitemap: ${site}sitemap.xml\n`);
-
-const link = (path, text = path) => `[${text}](${site}#${path})`;
+const link = (path) => `[/${path}](${site}${path})`;
 const section = (t, title) => {
   const list = books.filter((b) => b.testament === t);
   return [
@@ -39,7 +22,7 @@ const section = (t, title) => {
     '',
     '| Book | Chapters | Chapter list | Chapter 1 |',
     '| --- | ---: | --- | --- |',
-    ...list.map((b) => `| ${b.name} | ${b.chapters} | ${link(`/books/${b.code}`)} | ${link(`/read/${b.code}/1`)} |`),
+    ...list.map((b) => `| ${b.name} | ${b.chapters} | ${link(`books/${b.code}/`)} | ${link(`read/${b.code}/1/`)} |`),
     '',
   ];
 };
@@ -52,50 +35,30 @@ writeFileSync(
     `Every page of ${site}. Made by \`node scripts/build_sitemap.mjs\` on ${today}; run it again after adding a page or a book.`,
     '',
     '```',
-    '/  Home: greeting, verse of the day, Continue reading, Open Bible',
-    '├── #/books                         Bible: Old and New Testament book list',
-    '│   └── #/books/{BOOK}              Chapter grid for one book (66 pages)',
-    `│       └── #/read/{BOOK}/{CH}      A chapter (${totalChapters} pages)`,
-    '│           └── #/read/{BOOK}/{CH}/{VERSE}   Same chapter, opened at a verse',
-    '├── #/settings                      Text size, light/dark, first name, account',
-    '├── #/signin                        Sign in',
-    '├── #/signup                        Create an account',
-    '└── #/reset?email=…                 Forgot password',
+    '/                                   Home: greeting, verse of the day, Read and Community tabs',
+    '├── /community/                     Community: verses readers shared',
+    '├── /books/                         Bible: Old and New Testament book list',
+    '│   └── /books/{BOOK}/              Chapter grid for one book (66 pages, pre-built)',
+    `│       └── /read/{BOOK}/{CH}/      A chapter (${totalChapters} pages, pre-built with the text)`,
+    '│           └── /read/{BOOK}/{CH}/{VERSE}   Same chapter, opened at a verse',
+    '├── /settings/                      Text size, light/dark, first name, account (not indexed)',
+    '├── /signin/                        Sign in (not indexed)',
+    '├── /signup/                        Create an account (not indexed)',
+    '└── /reset/?email=…                 Forgot password (not indexed)',
     '```',
     '',
-    '## Main pages',
-    '',
-    '| Page | Address |',
-    '| --- | --- |',
-    `| Home | ${link('/')} |`,
-    `| Books | ${link('/books')} |`,
-    `| Settings | ${link('/settings')} |`,
-    `| Sign in | ${link('/signin')} |`,
-    `| Sign up | ${link('/signup')} |`,
-    `| Forgot password | ${link('/reset')} |`,
-    '',
-    '## Bible',
-    '',
-    `66 books, ${totalChapters} chapters (Berean Standard Bible). A chapter is \`#/read/{BOOK}/{CHAPTER}\`, e.g. ${link('/read/JHN/3/16')}.`,
-    'Old links of the form `#/KJV/JHN/3/16` still open in the reader. Any other address goes to Home.',
-    '',
-    ...section('OT', 'Old Testament'),
-    ...section('NT', 'New Testament'),
-    '## Files that are not pages',
-    '',
-    '| Path | What |',
-    '| --- | --- |',
-    '| `/bibles/{TRANSLATION}/{BOOK}.json` | Bible text, one file per book (BSB, KJV, NHEB, ASV, BBE, YLT, Webster, Geneva1599, SpaRV, FreBBB, GerElb1905) |',
-    '| `/backgrounds/bg-01.svg` … `bg-24.svg` | Daily pictures |',
-    '| `/api/*` | Accounts API (Render server only) |',
-    '| `/sitemap.xml`, `/robots.txt` | For search engines |',
+    'Old `#/read/JHN/3` links still work: the app moves them to `/read/JHN/3`.',
     '',
     '## Search engines',
     '',
-    'Search engines ignore everything after `#`, so they see the whole site as one page and `sitemap.xml` lists only the home page.',
-    'For chapters to show up in search results on their own, pages would need real paths (`/read/JHN/3`) instead of `#/read/JHN/3`,',
-    'with the server sending index.html for them (server/static.mjs already does; GitHub Pages would need a 404.html copy).',
+    `\`npm run build\` pre-builds a real HTML page for every book and chapter, with its own title, description, canonical address,`,
+    'link-preview tags and the Bible text, then writes `sitemap.xml` (every indexable page) and `robots.txt`. The canonical',
+    'address is `SITE_URL` (default https://mybible.space/), so copies on other hosts (such as GitHub Pages) are not counted twice.',
     '',
+    '## Bible',
+    '',
+    ...section('OT', 'Old Testament'),
+    ...section('NT', 'New Testament'),
   ].join('\n'),
 );
-console.log(`sitemap.xml, robots.txt, SITEMAP.md: ${books.length} books, ${totalChapters} chapters`);
+console.log(`SITEMAP.md: ${books.length} books, ${totalChapters} chapters`);

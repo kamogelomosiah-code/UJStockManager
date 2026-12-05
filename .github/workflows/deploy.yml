@@ -2,7 +2,8 @@
 # Runs on every push to main (so merging a pull request updates the site) and can be run by hand.
 #
 # Optional repository variables (Settings > Secrets and variables > Actions > Variables):
-# VITE_API_URL  the address of the Render service that runs the accounts server (see docs/ACCOUNTS-SETUP.md), VITE_APP_NAME.
+# VITE_API_URL  the address of the Render service that runs the accounts server (see docs/ACCOUNTS-SETUP.md), VITE_APP_NAME,
+# SITE_URL      the site's main address for search engines (default https://mybible.space/).
 # They are public settings, not passwords.
 name: Deploy to GitHub Pages
 
@@ -24,6 +25,9 @@ jobs:
     env:
       VITE_APP_NAME: ${{ vars.VITE_APP_NAME }}
       VITE_API_URL: ${{ vars.VITE_API_URL }}
+      SITE_URL: ${{ vars.SITE_URL }}
+      # Pages serves the site from /<repository name>/ (real page addresses need to know that folder).
+      VITE_BASE: /${{ github.event.repository.name }}/
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

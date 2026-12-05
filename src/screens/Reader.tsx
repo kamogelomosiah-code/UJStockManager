@@ -3,21 +3,25 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
-import { BOOK_BY_CODE, BOOKS, bookIndex } from '../data/books.ts';
-import { TRANSLATION_BY_ID } from '../data/translations.ts';
+import { APP_NAME } from '../config.ts';
+import { BOOK_BY_CODE, BOOKS, bookIndex, refName } from '../data/books.ts';
+import { DEFAULT_TRANSLATION, TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
 import { useAiAvailable } from '../lib/ai.ts';
 import { refOf, useHighlights } from '../lib/highlights.ts';
 import { setPlace } from '../lib/place.ts';
-import { usePrefs } from '../lib/prefs.ts';
+import { updatePrefs, usePrefs } from '../lib/prefs.ts';
 import { formatRef } from '../lib/refs.ts';
-import { navigate, readPath, replacePath } from '../lib/router.ts';
+import { applySeo, clip } from '../lib/seo.ts';
+import { link, navigate, readPath, replacePath } from '../lib/router.ts';
 
 interface Loaded {
   key: string;
   text?: BookText;
   counts?: Record<string, number>;
   failed?: boolean;
+  /** The translation does not have this book (e.g. a New Testament only). */
+  missing?: boolean;
 }
 
 /** Scroll so this verse sits just under the header. */
@@ -43,10 +47,13 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadBook(translationId, book), loadChapterCounts(translationId)]).then(
-      ([text, counts]) => live && setState({ key, text, counts }),
-      () => live && setState({ key, failed: true }),
-    );
+    loadChapterCounts(translationId)
+      .then(async (counts) => {
+        if (!counts[book]) return live && setState({ key, counts, missing: true });
+        const text = await loadBook(translationId, book);
+        if (live) setState({ key, text, counts });
+      })
+      .catch(() => live && setState({ key, failed: true }));
     return () => {
       live = false;
     };
@@ -58,6 +65,17 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const current = state.key === key ? state : { key };
   const verses = current.text?.[chapter - 1];
   const chapters = current.counts?.[book] ?? current.text?.length ?? 0;
+
+  // The description search results show: the start of the chapter.
+  useEffect(() => {
+    if (!verses) return;
+    const text = verses.filter(Boolean).join(' ');
+    applySeo({
+      title: `${meta.name} ${chapter} (${translation.abbr}) – ${APP_NAME}`,
+      description: `${meta.name} ${chapter}: ${clip(text, 130)} Read ${meta.name} chapter ${chapter} online, free.`,
+      path: `read/${book}/${chapter}/`,
+    });
+  }, [verses, meta.name, chapter, book, translation.abbr]);
 
   // Opening a chapter saves it as the place, then jumps to the verse (or the top).
   useEffect(() => {
@@ -112,16 +130,30 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       if (!chapters) return null;
       const ch = chapter + dir;
       if (ch >= 1 && ch <= chapters) return { book, chapter: ch };
-      const other = BOOKS[bookIndex(book) + dir];
-      if (!other) return null;
-      const count = current.counts?.[other.code];
-      return count ? { book: other.code, chapter: dir === 1 ? 1 : count } : null;
+      // The next book this translation has (a New Testament only skips straight from Matthew back to nothing).
+      for (let i = bookIndex(book) + dir; i >= 0 && i < BOOKS.length; i += dir) {
+        const count = current.counts?.[BOOKS[i].code];
+        if (count) return { book: BOOKS[i].code, chapter: dir === 1 ? 1 : count };
+      }
+      return null;
     },
     [book, chapter, chapters, current.counts],
   );
-  const toggle = (v: number) => {
+  const lastTapped = useRef(0);
+  const toggle = (v: number, range: boolean) => {
     if (window.getSelection()?.toString()) return; // the reader is selecting text, not tapping a verse
-    setSelected((s) => (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]));
+    navigator.vibrate?.(8); // a tiny tap on Android phones; ignored elsewhere
+    const from = lastTapped.current; // read now: React may run the update below after this function returns
+    setSelected((s) => {
+      // Shift-click on a computer chooses every verse between the last one and this one.
+      if (range && s.length && from) {
+        const [a, b] = [Math.min(from, v), Math.max(from, v)];
+        const span = Array.from({ length: b - a + 1 }, (_, i) => a + i).filter((n) => verses?.[n - 1]);
+        return [...new Set([...s, ...span])];
+      }
+      return s.includes(v) ? s.filter((x) => x !== v) : [...s, v];
+    });
+    lastTapped.current = v;
   };
   const chosen = useMemo(() => {
     if (!selected.length || !verses) return null;
@@ -131,7 +163,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     return {
       nums,
       refs,
-      reference: formatRef(meta.name, chapter, nums),
+      reference: formatRef(refName(book), chapter, nums),
       text: nums.map((v) => verses[v - 1]).filter(Boolean).join(' '),
       current: colors.size === 1 ? [...colors][0] : null,
     };
@@ -142,6 +174,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (document.querySelector('[role="dialog"]')) return; // Escape closes the open sheet, not the selection
       if (e.key === 'Escape') setSelected([]);
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest('input, textarea')) return;
       if (e.key === 'ArrowLeft' && prev) navigate(readPath(prev.book, prev.chapter));
@@ -154,7 +187,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const navButton = (target: { book: string; chapter: number } | null, dir: 1 | -1) =>
     target ? (
       <a
-        href={`#${readPath(target.book, target.chapter)}`}
+        href={link(readPath(target.book, target.chapter))}
         className={`flex min-h-12 items-center gap-1 rounded-full px-5 py-3 font-medium transition active:scale-[0.98] ${
           dir === 1 ? 'justify-end bg-accent text-on-accent shadow-sm hover:brightness-110' : 'bg-tonal text-on-tonal hover:brightness-95'
         }`}
@@ -164,7 +197,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           {dir === -1 ? 'Previous' : 'Next'}
           <span className="hidden font-normal opacity-80 sm:inline">
             {' · '}
-            {BOOK_BY_CODE[target.book].name} {target.chapter}
+            {refName(target.book)} {target.chapter}
           </span>
         </span>
         {dir === 1 && <ChevronRight size={18} />}
@@ -177,27 +210,43 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     <div className={`min-h-dvh ${chosen ? 'pb-40' : 'pb-16'}`}>
       <TopBar
         left={
-          <IconLink href="#/" label="Home">
+          <IconLink href={link('/')} label="Home">
             <Home size={20} />
           </IconLink>
         }
         title={
-          <a href={`#/books/${book}`} aria-label={`${meta.name} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
+          <a href={link(`/books/${book}`)} aria-label={`${refName(book)} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
             <span className="truncate">
-              {meta.name} {chapter}
+              {refName(book)} {chapter}
             </span>
             <ChevronDown size={16} className="shrink-0 text-muted" />
           </a>
         }
         right={<TranslationChip compact />}
       />
-      <main className="mx-auto max-w-3xl px-6 pt-8">
+      <main className="mx-auto max-w-3xl px-6 pt-8 lg:pt-14">
         {current.failed ? (
           <div className="mx-auto max-w-md rounded-3xl bg-card p-6 text-center">
             <p className="mb-4">This chapter didn’t load. Check your connection.</p>
             <button onClick={() => setAttempt((n) => n + 1)} className="min-h-12 rounded-full bg-accent px-6 font-medium text-on-accent">
               Try again
             </button>
+          </div>
+        ) : current.missing ? (
+          <div className="mx-auto max-w-md rounded-3xl bg-card p-6 text-center">
+            <p className="mb-1 font-semibold">{meta.name} isn’t in this translation</p>
+            <p className="mb-5 text-sm text-subtle">
+              {translation.name} has {translation.scope ? `the ${translation.scope}` : 'other books'} only.
+            </p>
+            <div className="flex flex-wrap justify-center gap-2">
+              <button
+                onClick={() => updatePrefs({ translation: DEFAULT_TRANSLATION })}
+                className="min-h-11 rounded-full bg-accent px-5 font-medium text-on-accent shadow-sm hover:brightness-110"
+              >
+                Read in {TRANSLATION_BY_ID[DEFAULT_TRANSLATION].abbr}
+              </button>
+              <TranslationChip className="h-11 px-4" />
+            </div>
           </div>
         ) : !current.text ? (
           <div className="scripture space-y-3" aria-label="Loading">
@@ -208,14 +257,14 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
         ) : !verses ? (
           <p className="text-center text-subtle">
             {meta.name} has {chapters} chapters.{' '}
-            <a href={`#/books/${book}`} className="text-accent underline">
+            <a href={link(`/books/${book}`)} className="text-accent underline">
               Choose a chapter
             </a>
           </p>
         ) : (
           <>
-            <h1 className="mb-2 text-center text-2xl font-semibold">
-              {meta.name} {chapter}
+            <h1 className="mb-2 text-center text-2xl font-semibold lg:text-3xl">
+              {refName(book)} {chapter}
             </h1>
             <div className="mb-6 flex h-10 justify-center">
               {ai && (
@@ -228,13 +277,15 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
                 </button>
               )}
             </div>
-            <div ref={box} lang={translation.lang} className="scripture">
+            {!verses.some(Boolean) && <p className="text-center text-subtle">This chapter is missing from {translation.name}.</p>}
+            <div ref={box} lang={translation.lang} dir={translation.dir} className="scripture">
               {verses.map((text, i) =>
                 text ? (
                   <span
                     key={i}
                     data-verse={i + 1}
-                    onClick={() => toggle(i + 1)}
+                    onClick={(e) => toggle(i + 1, e.shiftKey)}
+                    onMouseDown={(e) => e.shiftKey && e.preventDefault()}
                     className={`verse ${highlights[refOf(book, chapter, i + 1)] ? `hl-${highlights[refOf(book, chapter, i + 1)]}` : ''} ${
                       selected.includes(i + 1) ? 'is-selected' : ''
                     }`}
@@ -252,6 +303,9 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
               {navButton(prev, -1)}
               {navButton(next, 1)}
             </nav>
+            <p className="mt-4 hidden text-center text-xs text-muted lg:block">
+              Tip: use the <kbd className="font-sans">←</kbd> and <kbd className="font-sans">→</kbd> keys to change chapter.
+            </p>
             <p className="mt-10 text-center text-xs text-muted">
               {translation.name} · {translation.licence}
             </p>
@@ -260,12 +314,12 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
       </main>
       {explainChapter && verses && (
         <ExplainSheet
-          reference={`${meta.name} ${chapter}`}
+          reference={`${refName(book)} ${chapter}`}
           text={(() => {
             const all = verses.filter(Boolean).join(' ');
             return all.length > 3800 ? `${all.slice(0, 3800)}…` : all;
           })()}
-          translation={translation.abbr}
+          translation={translation.id}
           onClose={() => setExplainChapter(false)}
         />
       )}
@@ -279,7 +333,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           text={chosen.text}
           refs={chosen.refs}
           current={chosen.current}
-          translation={translation.abbr}
+          translation={translation.id}
           ai={ai}
           onDone={() => setSelected([])}
         />

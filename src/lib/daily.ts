@@ -1,4 +1,4 @@
-// Everything that depends on the date: greeting, verse of the day, picture of the day.
+// Everything that depends on the date: greeting and verse of the day.
 
 /** 1 for 1 January ... 365 (366 in a leap year), in the user's own time zone. */
 export function dayOfYear(date: Date): number {

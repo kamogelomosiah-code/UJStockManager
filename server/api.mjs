@@ -316,7 +316,8 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
 
   /** Explain a passage with MasterAPI's AI. Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
   async function explain(req, body, res, cors) {
-    const kind = AI_KINDS[body.kind] ? body.kind : null;
+    // hasOwn, not truthiness: the 'question' kind has no fixed prompt of its own.
+    const kind = typeof body.kind === 'string' && Object.hasOwn(AI_KINDS, body.kind) ? body.kind : null;
     const reference = typeof body.reference === 'string' ? body.reference.trim().slice(0, 80) : '';
     const text = typeof body.text === 'string' ? body.text.trim() : '';
     const question = typeof body.question === 'string' ? body.question.trim() : '';
