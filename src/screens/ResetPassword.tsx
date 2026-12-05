@@ -57,7 +57,7 @@ export function ResetPassword({ email: start }: { email: string }) {
       <Shell>
         <form noValidate className="space-y-5" onSubmit={(e) => run(e, async () => { await cloud.resetPassword(email); setSent(true); }, /^\S+@\S+\.\S+$/.test(email.trim()) ? null : 'Enter a valid email address')}>
           <div>
-            <h1 className="font-serif text-3xl font-semibold">Forgot your password?</h1>
+            <h1 className="text-2xl font-semibold">Forgot your password?</h1>
             <p className="mt-2 text-subtle">We’ll email you a 6-digit code.</p>
           </div>
           <label className="block">
@@ -88,7 +88,7 @@ export function ResetPassword({ email: start }: { email: string }) {
         }
       >
         <div>
-          <h1 className="font-serif text-3xl font-semibold">Check your email</h1>
+          <h1 className="text-2xl font-semibold">Check your email</h1>
           <p className="mt-2 text-subtle">If {email.trim()} has an account, a 6-digit code is on its way. You’ll be signed in once your new password is saved.</p>
         </div>
         <label className="block">

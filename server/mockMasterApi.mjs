@@ -1,4 +1,4 @@
-// A stand-in for MasterAPI (accounts, key/value storage, email codes), for tests and for trying the app on your own computer.
+// A stand-in for MasterAPI (accounts, key/value storage, email codes, AI chat), for tests and for trying the app on your own computer.
 //   node server/mockMasterApi.mjs      (listens on 4500, key "dev-key")
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
@@ -9,6 +9,7 @@ export function createMockMasterApi({ key = 'dev-key', logCodes = false } = {}) 
   const users = new Map(); // email -> { id, email, password }
   const tokens = new Map(); // token -> email
   const codes = new Map(); // email -> code (the last one "emailed")
+  const collections = new Map(); // name -> Map(id -> doc)
   const server = createServer((req, res) => {
     const send = (status, body) => res.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(body));
     if (req.headers['x-api-key'] !== key) return send(401, { error: 'Bad key' });
@@ -32,6 +33,28 @@ export function createMockMasterApi({ key = 'dev-key', logCodes = false } = {}) 
       if (kv) {
         if (req.method === 'GET') return store.has(kv[1]) ? send(200, { value: store.get(kv[1]) }) : send(404, { error: 'No such key' });
         if (req.method === 'PUT') return store.set(kv[1], body.value), send(200, { ok: true });
+      }
+      const col = /^\/data\/([A-Za-z0-9_-]+)(?:\/([A-Za-z0-9_-]+))?(?:\?(.*))?$/.exec(path);
+      if (col) {
+        if (!collections.has(col[1])) collections.set(col[1], new Map());
+        const docs = collections.get(col[1]);
+        const [, , id, query] = col;
+        if (!id && req.method === 'POST') {
+          const doc = { ...body, id: `d_${randomBytes(6).toString('hex')}` };
+          docs.set(doc.id, doc);
+          return send(201, { data: doc });
+        }
+        if (!id && req.method === 'GET') {
+          const q = new URLSearchParams(query || '');
+          const sort = q.get('sort') || '';
+          const field = sort.replace(/^-/, '');
+          const all = [...docs.values()].sort((a, b) => (field ? (sort.startsWith('-') ? b[field] - a[field] : a[field] - b[field]) : 0));
+          const limit = Number(q.get('limit')) || 20;
+          const page = Number(q.get('page')) || 1;
+          return send(200, { data: all.slice((page - 1) * limit, page * limit), pagination: { page, limit, total: all.length, pages: Math.ceil(all.length / limit) } });
+        }
+        if (id && req.method === 'GET') return docs.has(id) ? send(200, { data: docs.get(id) }) : send(404, { error: 'Not found' });
+        if (id && req.method === 'DELETE') return docs.delete(id) ? send(200, { ok: true }) : send(404, { error: 'Not found' });
       }
       if (req.method === 'POST' && path === '/auth/register') {
         const email = String(body.email || '').toLowerCase();
@@ -67,10 +90,22 @@ export function createMockMasterApi({ key = 'dev-key', logCodes = false } = {}) 
         for (const [t, e] of tokens) if (e === u.email) tokens.delete(t);
         return send(200, { ok: true });
       }
+      if (req.method === 'POST' && path === '/ai/chat') {
+        const words = `About this passage: ${String(body.prompt).split('\n')[0]} — a short pretend explanation for testing.`.split(' ');
+        if (!body.stream) return send(200, { reply: words.join(' '), model: 'mock', ms: 1 });
+        res.writeHead(200, { 'content-type': 'text/event-stream' });
+        let full = '';
+        for (const w of words) {
+          full += (full ? ' ' : '') + w;
+          res.write(`data: ${JSON.stringify({ delta: (full === w ? '' : ' ') + w })}\n\n`);
+        }
+        res.end(`data: ${JSON.stringify({ done: true, reply: full })}\n\n`);
+        return;
+      }
       send(404, { error: 'Not found' });
     });
   });
-  return { server, store, users, codes };
+  return { server, store, users, codes, collections };
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {

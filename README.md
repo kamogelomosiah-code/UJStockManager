@@ -3,17 +3,20 @@
 A simple, clean Bible reader. Open it, see a greeting and a verse of the day, then go straight into the Bible and carry on where you left off.
 No ads, no clutter. (The name is a placeholder: set `VITE_APP_NAME` to change it.)
 
-## What it does (version 1)
+## What it does
 
 | | |
 | --- | --- |
-| **Home** | Greeting by time of day and first name, the verse of the day (one of 365, picked by day of the year) over a calm picture that changes daily, **Continue reading** and **Open Bible** |
-| **Bible reader** | Old / New Testament book list, chapter grid, the full chapter with small verse numbers, Previous / Next (carries on across books), tap the title to go back to the books |
-| **Save my place** | Remembers book, chapter and the verse at the top of the screen. Saved on the device at once (works offline and without an account); synced to the account at most every 4 seconds when signed in |
-| **Accounts** | Sign up, sign in, sign out and "Forgot password?" with email and password (stored in MasterAPI through this site's server; verification email on sign-up when email is set up). Optional: reading never needs one |
-| **Settings** | Text size (small / medium / large), light or dark, first name. Synced when signed in |
+| **Home** | Greeting and the verse of the day over a daily picture. Below it, two tabs: **Read** (Continue reading, the translation picker, a "find a book" box and the books; tap a book to open it) and **Community** |
+| **Bible reader** | The full chapter with small verse numbers, Previous / Next across books, the chapter picker in the title and the translation chip in the top bar. 11 public-domain translations |
+| **Highlights** | Tap verses, pick a colour. Saved on the device at once; synced when signed in |
+| **Explain (AI)** | Tap verses → **Explain**, or **Explain this chapter**: meaning, background, how to live it, or ask your own question. Answers stream in from MasterAPI's AI through this site's server (the key stays private) |
+| **Community** | Tap verses → **Share**: post them with what you understood. Everyone can read the feed on the home page; posting needs an account, and people can remove their own posts. Or **Send to a friend** |
+| **Save my place** | Book, chapter and the verse at the top of the screen, on the device at once and synced when signed in |
+| **Accounts** | Optional. Sign up / in / out with MasterAPI's own accounts. Reading, highlighting and Explain never need one |
+| **Settings** | Text size, light or dark, first name (shown on home and on your community posts) |
 
-Not in version 1 (the spec's "later" list): bookmarks, highlights, search, reading plans, more translations in the app, reminders, sharing as an image. AI features come after that.
+The look follows Material 3 with Poppins for the interface and Lora for Bible text.
 
 ## Run it
 

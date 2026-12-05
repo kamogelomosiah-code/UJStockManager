@@ -71,7 +71,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
   return shell(
     <form onSubmit={submit} noValidate className="space-y-5">
       <div>
-        <h1 className="font-serif text-3xl font-semibold">{creating ? 'Create your account' : 'Welcome back'}</h1>
+        <h1 className="text-2xl font-semibold">{creating ? 'Create your account' : 'Welcome back'}</h1>
         <p className="mt-2 text-subtle">
           {creating ? `Keep your place in ${APP_NAME} on every device.` : 'Sign in to pick up where you left off.'}
         </p>

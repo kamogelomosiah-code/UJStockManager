@@ -45,7 +45,7 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
 test('health says accounts are on and whether password reset works', async () => {
-  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true });
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true });
 });
 
 test('sign up returns a session; the password itself is never stored by this app', async () => {
@@ -148,7 +148,7 @@ test('unknown paths and bad bodies get clean errors', async () => {
   assert.equal((await call('GET', '/api/nope')).status, 404);
   const res = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{not json' });
   assert.equal(res.status, 400);
-  const big = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(40_000) }) });
+  const big = await fetch(`${base}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'x'.repeat(300_000) }) });
   assert.equal(big.status, 413);
 });
 
@@ -161,4 +161,57 @@ test('when MasterAPI is unreachable the app gets a clear 502, not a crash', asyn
   assert.equal(r.status, 502);
   assert.equal((await r.json()).error.code, 'server/storage-unavailable');
   s.close();
+});
+
+test('profile: translation and highlights are saved; bad highlights are refused', async () => {
+  const a = await signUp();
+  const put = (body) => call('PUT', '/api/profile', body, { token: a.token });
+  const ok = await put({ translation: 'KJV', highlights: { 'JHN.3.16': 'yellow', 'PSA.23.1': 'green' }, highlightsUpdatedAt: 5 });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(ok.body.profile.highlights, { 'JHN.3.16': 'yellow', 'PSA.23.1': 'green' });
+  for (const bad of [{ highlights: { 'john 3': 'yellow' } }, { highlights: { 'JHN.3.16': 'purple' } }, { highlights: [] }, { translation: '../x' }]) {
+    assert.equal((await put(bad)).status, 400, JSON.stringify(bad));
+  }
+});
+
+test('AI: explains a passage as a stream, and refuses empty requests', async () => {
+  const res = await fetch(base + '/api/ai/explain', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ kind: 'meaning', reference: 'John 3:16', text: 'For God so loved the world', translation: 'BSB' }),
+  });
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('content-type'), /event-stream/);
+  const events = (await res.text()).split('\n\n').filter(Boolean).map((l) => JSON.parse(l.replace(/^data: /, '')));
+  const text = events.filter((e) => e.delta).map((e) => e.delta).join('');
+  assert.match(text, /John 3:16/);
+  assert.deepEqual(events.at(-1), { done: true });
+  const bad = await call('POST', '/api/ai/explain', { kind: 'meaning', reference: 'John 3:16' });
+  assert.equal(bad.body.error.code, 'ai/bad-request');
+  const noQ = await call('POST', '/api/ai/explain', { kind: 'question', reference: 'John 3:16', text: 'x' });
+  assert.equal(noQ.status, 400);
+});
+
+test('community: anyone reads, signed-in readers post with their first name, and only they can remove it', async () => {
+  const a = await signUp();
+  const b = await signUp();
+  await call('PUT', '/api/profile', { name: 'Thandi' }, { token: a.token });
+  const post = { book: 'JHN', chapter: 3, verses: [17, 16], translation: 'BSB', text: 'For God so loved the world…', note: 'God’s love is for everyone.' };
+  assert.equal((await call('POST', '/api/posts', post)).status, 401);
+  const made = await call('POST', '/api/posts', post, { token: a.token });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.post.name, 'Thandi');
+  assert.deepEqual(made.body.post.verses, [16, 17]);
+  const feed = await call('GET', '/api/posts');
+  const mine = feed.body.posts.find((p) => p.id === made.body.post.id);
+  assert.ok(mine);
+  assert.equal(mine.mine, false);
+  assert.equal(mine.uid, undefined, 'user ids are not published');
+  assert.equal((await call('GET', '/api/posts', null, { token: a.token })).body.posts.find((p) => p.id === made.body.post.id).mine, true);
+  assert.equal((await call('DELETE', `/api/posts/${made.body.post.id}`, null, { token: b.token })).status, 403);
+  assert.equal((await call('DELETE', `/api/posts/${made.body.post.id}`, null, { token: a.token })).status, 200);
+  assert.ok(!(await call('GET', '/api/posts')).body.posts.some((p) => p.id === made.body.post.id));
+  for (const bad of [{ ...post, book: 'john' }, { ...post, verses: [] }, { ...post, text: '' }, { ...post, chapter: 0 }]) {
+    assert.equal((await call('POST', '/api/posts', bad, { token: b.token })).status, 400, JSON.stringify(bad));
+  }
 });

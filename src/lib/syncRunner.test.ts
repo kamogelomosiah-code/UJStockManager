@@ -2,11 +2,11 @@ import { test, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { PLACE_INTERVAL_MS, PREFS_DELAY_MS, startSync, type SyncDeps } from './syncRunner.ts';
 import type { Cloud } from '../cloud/types.ts';
-import type { Place, Prefs, Profile } from './types.ts';
+import type { Highlights, Place, Prefs, Profile } from './types.ts';
 
 function setup(opts: { remote?: Profile | null; place?: Place | null; prefs?: Partial<Prefs>; failSaves?: boolean } = {}) {
   let place: Place | null = opts.place ?? null;
-  let prefs: Prefs = { textSize: 'medium', theme: 'light', name: '', updatedAt: 0, ...opts.prefs };
+  let prefs: Prefs = { textSize: 'medium', theme: 'light', name: '', translation: 'BSB', updatedAt: 0, ...opts.prefs };
   const placeListeners = new Set<() => void>();
   const prefsListeners = new Set<() => void>();
   const saved: Profile[] = [];
@@ -103,7 +103,7 @@ test('settings changes are sent once after the user stops tapping', async () => 
     mock.timers.tick(PREFS_DELAY_MS);
     await settle();
     assert.equal(t.saved.length, 1);
-    assert.deepEqual(t.saved[0], { name: '', textSize: 'large', theme: 'dark', prefsUpdatedAt: 2100 });
+    assert.deepEqual(t.saved[0], { name: '', textSize: 'large', theme: 'dark', translation: 'BSB', prefsUpdatedAt: 2100 });
     stop();
   } finally {
     mock.timers.reset();
@@ -143,6 +143,30 @@ test('after stopping, nothing more is sent', async () => {
     mock.timers.tick(PLACE_INTERVAL_MS * 2);
     await settle();
     assert.equal(t.saved.length, 0);
+  } finally {
+    mock.timers.reset();
+  }
+});
+
+test('highlights: a newer set on the account replaces the device, and later changes are sent', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] });
+  try {
+    const t = setup({ remote: { highlights: { 'PSA.23.1': 'green' as const }, highlightsUpdatedAt: 500 } });
+    let hl: Highlights = { items: { 'JHN.3.16': 'yellow' }, updatedAt: 100 };
+    const listeners = new Set<() => void>();
+    t.deps.getHighlights = () => hl;
+    t.deps.adoptHighlights = (h) => (hl = h);
+    t.deps.subscribeHighlights = (l) => (listeners.add(l), () => listeners.delete(l));
+    const stop = startSync(t.cloud, 'u1', t.deps);
+    await settle();
+    assert.deepEqual(hl, { items: { 'PSA.23.1': 'green' }, updatedAt: 500 });
+    assert.equal(t.saved.length, 0);
+    hl = { items: { ...hl.items, 'JHN.3.16': 'yellow' } as Highlights['items'], updatedAt: 900 };
+    listeners.forEach((l) => l());
+    mock.timers.tick(PREFS_DELAY_MS);
+    await settle();
+    assert.deepEqual(t.saved.at(-1), { highlights: { 'PSA.23.1': 'green', 'JHN.3.16': 'yellow' }, highlightsUpdatedAt: 900 });
+    stop();
   } finally {
     mock.timers.reset();
   }

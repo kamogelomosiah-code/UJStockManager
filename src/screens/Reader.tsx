@@ -1,11 +1,16 @@
-import { ChevronDown, ChevronLeft, ChevronRight, Home } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronDown, ChevronLeft, ChevronRight, Home, Sparkles } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { TranslationChip } from '../components/TranslationPicker.tsx';
+import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
-import { DEFAULT_TRANSLATION } from '../config.ts';
 import { BOOK_BY_CODE, BOOKS, bookIndex } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
+import { useAiAvailable } from '../lib/ai.ts';
+import { refOf, useHighlights } from '../lib/highlights.ts';
 import { setPlace } from '../lib/place.ts';
+import { usePrefs } from '../lib/prefs.ts';
+import { formatRef } from '../lib/refs.ts';
 import { navigate, readPath, replacePath } from '../lib/router.ts';
 
 interface Loaded {
@@ -24,23 +29,31 @@ function scrollToVerse(root: HTMLElement | null, verse: number) {
 
 export function Reader({ book, chapter, verse }: { book: string; chapter: number; verse?: number }) {
   const meta = BOOK_BY_CODE[book];
-  const translation = TRANSLATION_BY_ID[DEFAULT_TRANSLATION];
+  const { translation: translationId } = usePrefs();
+  const translation = TRANSLATION_BY_ID[translationId];
+  const highlights = useHighlights().items;
+  const ai = useAiAvailable();
+  const [selected, setSelected] = useState<number[]>([]);
+  const [explainChapter, setExplainChapter] = useState(false);
   const [state, setState] = useState<Loaded>({ key: '' });
   const [attempt, setAttempt] = useState(0);
   const box = useRef<HTMLDivElement>(null);
   const settling = useRef(0); // ignore scroll events caused by our own jump to a verse
-  const key = `${book}`;
+  const key = `${translationId}/${book}`;
 
   useEffect(() => {
     let live = true;
-    Promise.all([loadBook(DEFAULT_TRANSLATION, book), loadChapterCounts(DEFAULT_TRANSLATION)]).then(
+    Promise.all([loadBook(translationId, book), loadChapterCounts(translationId)]).then(
       ([text, counts]) => live && setState({ key, text, counts }),
       () => live && setState({ key, failed: true }),
     );
     return () => {
       live = false;
     };
-  }, [book, key, attempt]);
+  }, [book, key, translationId, attempt]);
+
+  // A new chapter starts with nothing chosen.
+  useEffect(() => setSelected([]), [book, chapter, translationId]);
 
   const current = state.key === key ? state : { key };
   const verses = current.text?.[chapter - 1];
@@ -106,11 +119,30 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     },
     [book, chapter, chapters, current.counts],
   );
+  const toggle = (v: number) => {
+    if (window.getSelection()?.toString()) return; // the reader is selecting text, not tapping a verse
+    setSelected((s) => (s.includes(v) ? s.filter((x) => x !== v) : [...s, v]));
+  };
+  const chosen = useMemo(() => {
+    if (!selected.length || !verses) return null;
+    const nums = [...selected].sort((a, b) => a - b);
+    const refs = nums.map((v) => refOf(book, chapter, v));
+    const colors = new Set(refs.map((r) => highlights[r] ?? null));
+    return {
+      nums,
+      refs,
+      reference: formatRef(meta.name, chapter, nums),
+      text: nums.map((v) => verses[v - 1]).filter(Boolean).join(' '),
+      current: colors.size === 1 ? [...colors][0] : null,
+    };
+  }, [selected, verses, book, chapter, meta.name, highlights]);
+
   const prev = step(-1);
   const next = step(1);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected([]);
       if (e.altKey || e.ctrlKey || e.metaKey || (e.target as HTMLElement).closest('input, textarea')) return;
       if (e.key === 'ArrowLeft' && prev) navigate(readPath(prev.book, prev.chapter));
       if (e.key === 'ArrowRight' && next) navigate(readPath(next.book, next.chapter));
@@ -142,7 +174,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     );
 
   return (
-    <div className="min-h-dvh pb-16">
+    <div className={`min-h-dvh ${chosen ? 'pb-40' : 'pb-16'}`}>
       <TopBar
         left={
           <IconLink href="#/" label="Home">
@@ -150,13 +182,14 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           </IconLink>
         }
         title={
-          <a href="#/books" className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
+          <a href={`#/books/${book}`} aria-label={`${meta.name} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
             <span className="truncate">
               {meta.name} {chapter}
             </span>
             <ChevronDown size={16} className="shrink-0 text-muted" />
           </a>
         }
+        right={<TranslationChip compact />}
       />
       <main className="mx-auto max-w-3xl px-6 pt-8">
         {current.failed ? (
@@ -181,20 +214,41 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           </p>
         ) : (
           <>
-            <h1 className="mb-6 text-center font-serif text-3xl font-semibold">
+            <h1 className="mb-2 text-center text-2xl font-semibold">
               {meta.name} {chapter}
             </h1>
+            <div className="mb-6 flex h-10 justify-center">
+              {ai && (
+                <button
+                  onClick={() => setExplainChapter(true)}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-line px-4 text-sm font-medium text-accent transition hover:bg-tonal"
+                >
+                  <Sparkles size={15} />
+                  Explain this chapter
+                </button>
+              )}
+            </div>
             <div ref={box} lang={translation.lang} className="scripture">
               {verses.map((text, i) =>
                 text ? (
-                  <span key={i} data-verse={i + 1}>
+                  <span
+                    key={i}
+                    data-verse={i + 1}
+                    onClick={() => toggle(i + 1)}
+                    className={`verse ${highlights[refOf(book, chapter, i + 1)] ? `hl-${highlights[refOf(book, chapter, i + 1)]}` : ''} ${
+                      selected.includes(i + 1) ? 'is-selected' : ''
+                    }`}
+                  >
                     <sup className="verse-number">{i + 1}</sup>
                     {text}{' '}
                   </span>
                 ) : null,
               )}
             </div>
-            <nav className="mx-auto mt-12 grid max-w-[65ch] grid-cols-2 gap-3">
+            {!chosen && (
+              <p className="mx-auto mt-6 max-w-[65ch] text-center text-sm text-muted">Tap a verse to highlight it{ai ? ' or ask what it means' : ''}.</p>
+            )}
+            <nav className="mx-auto mt-10 grid max-w-[65ch] grid-cols-2 gap-3">
               {navButton(prev, -1)}
               {navButton(next, 1)}
             </nav>
@@ -204,6 +258,32 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
           </>
         )}
       </main>
+      {explainChapter && verses && (
+        <ExplainSheet
+          reference={`${meta.name} ${chapter}`}
+          text={(() => {
+            const all = verses.filter(Boolean).join(' ');
+            return all.length > 3800 ? `${all.slice(0, 3800)}…` : all;
+          })()}
+          translation={translation.abbr}
+          onClose={() => setExplainChapter(false)}
+        />
+      )}
+      {chosen && (
+        <VerseActions
+          key={chosen.refs.join()}
+          book={book}
+          chapter={chapter}
+          verses={chosen.nums}
+          reference={chosen.reference}
+          text={chosen.text}
+          refs={chosen.refs}
+          current={chosen.current}
+          translation={translation.abbr}
+          ai={ai}
+          onDone={() => setSelected([])}
+        />
+      )}
     </div>
   );
 }

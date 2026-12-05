@@ -54,7 +54,7 @@ export default function App() {
       screen = <SettingsScreen />;
       break;
     default:
-      screen = <Home />;
+      screen = <Home tab={route.tab ?? 'read'} />;
   }
   return <AccountProvider>{screen}</AccountProvider>;
 }
