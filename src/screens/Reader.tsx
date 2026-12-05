@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
+import { APP_NAME } from '../config.ts';
 import { BOOK_BY_CODE, BOOKS, bookIndex } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import { loadBook, loadChapterCounts, type BookText } from '../lib/bible.ts';
@@ -11,7 +12,8 @@ import { refOf, useHighlights } from '../lib/highlights.ts';
 import { setPlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
 import { formatRef } from '../lib/refs.ts';
-import { navigate, readPath, replacePath } from '../lib/router.ts';
+import { applySeo, clip } from '../lib/seo.ts';
+import { link, navigate, readPath, replacePath } from '../lib/router.ts';
 
 interface Loaded {
   key: string;
@@ -58,6 +60,17 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const current = state.key === key ? state : { key };
   const verses = current.text?.[chapter - 1];
   const chapters = current.counts?.[book] ?? current.text?.length ?? 0;
+
+  // The description search results show: the start of the chapter.
+  useEffect(() => {
+    if (!verses) return;
+    const text = verses.filter(Boolean).join(' ');
+    applySeo({
+      title: `${meta.name} ${chapter} (${translation.abbr}) – ${APP_NAME}`,
+      description: `${meta.name} ${chapter}: ${clip(text, 130)} Read ${meta.name} chapter ${chapter} online, free.`,
+      path: `read/${book}/${chapter}/`,
+    });
+  }, [verses, meta.name, chapter, book, translation.abbr]);
 
   // Opening a chapter saves it as the place, then jumps to the verse (or the top).
   useEffect(() => {
@@ -154,7 +167,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
   const navButton = (target: { book: string; chapter: number } | null, dir: 1 | -1) =>
     target ? (
       <a
-        href={`#${readPath(target.book, target.chapter)}`}
+        href={link(readPath(target.book, target.chapter))}
         className={`flex min-h-12 items-center gap-1 rounded-full px-5 py-3 font-medium transition active:scale-[0.98] ${
           dir === 1 ? 'justify-end bg-accent text-on-accent shadow-sm hover:brightness-110' : 'bg-tonal text-on-tonal hover:brightness-95'
         }`}
@@ -177,12 +190,12 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
     <div className={`min-h-dvh ${chosen ? 'pb-40' : 'pb-16'}`}>
       <TopBar
         left={
-          <IconLink href="#/" label="Home">
+          <IconLink href={link('/')} label="Home">
             <Home size={20} />
           </IconLink>
         }
         title={
-          <a href={`#/books/${book}`} aria-label={`${meta.name} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
+          <a href={link(`/books/${book}`)} aria-label={`${meta.name} ${chapter}, choose a chapter`} className="inline-flex max-w-full items-center gap-1 rounded-full px-3 py-2 text-base font-semibold hover:bg-tonal">
             <span className="truncate">
               {meta.name} {chapter}
             </span>
@@ -208,7 +221,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
         ) : !verses ? (
           <p className="text-center text-subtle">
             {meta.name} has {chapters} chapters.{' '}
-            <a href={`#/books/${book}`} className="text-accent underline">
+            <a href={link(`/books/${book}`)} className="text-accent underline">
               Choose a chapter
             </a>
           </p>

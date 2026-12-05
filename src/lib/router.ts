@@ -13,7 +13,7 @@ export type Route =
 
 const HOME: Route = { name: 'home' };
 
-/** Pages live after the # (e.g. #/read/JHN/3/16), so the site works on any static host with no server rules. */
+/** Pages have real addresses (/read/JHN/3/16) so search engines can index each chapter. Old #/… links are still understood. */
 export function parseRoute(hash: string): Route {
   const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
   const parts = path.split('/').filter(Boolean);
@@ -39,22 +39,73 @@ export function readPath(book: string, chapter: number, verse?: number): string 
   return `/read/${book}/${chapter}${verse && verse > 1 ? `/${verse}` : ''}`;
 }
 
+/** The folder the site is served from: "/" on Render, "/mybible/" on GitHub Pages (set by VITE_BASE at build time). */
+const BASE = (import.meta.env?.BASE_URL as string | undefined) || '/';
+
+/** The real address of an app path, e.g. link('/read/JHN/3') -> '/mybible/read/JHN/3'. Use it in every href. */
+export function link(path: string): string {
+  return BASE + path.replace(/^\//, '');
+}
+
+/** The app path of the current address (without the base folder), e.g. '/read/JHN/3?x=1'. */
+function currentPath(): string {
+  let p = location.pathname;
+  if (p.startsWith(BASE)) p = `/${p.slice(BASE.length)}`;
+  else if (`${p}/` === BASE) p = '/';
+  return p.replace(/\/index\.html$/, '/') + location.search;
+}
+
+const ROUTE_EVENT = 'app:navigate';
+
 /** Go to a page. Each page gets its own history entry, so the phone's back button works. */
 export function navigate(path: string): void {
-  location.hash = path;
+  history.pushState(null, '', link(path));
+  dispatchEvent(new Event(ROUTE_EVENT));
 }
 
 /** Update the address without adding a history entry or reloading the page. */
 export function replacePath(path: string): void {
-  history.replaceState(null, '', `#${path}`);
+  history.replaceState(null, '', link(path));
+}
+
+/** Links from before real addresses looked like /#/read/JHN/3; move them to /read/JHN/3. */
+function upgradeHashLink() {
+  if (location.hash.startsWith('#/')) history.replaceState(null, '', link(location.hash.slice(1)));
+}
+
+/** Ordinary <a href> links inside the app change the page without reloading it. */
+function onClick(e: MouseEvent) {
+  if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+  const a = (e.target as Element | null)?.closest?.('a');
+  if (!a || a.target || a.hasAttribute('download')) return;
+  const url = new URL(a.href, location.href);
+  if (url.origin !== location.origin || !(url.pathname.startsWith(BASE) || `${url.pathname}/` === BASE)) return;
+  if (url.pathname === location.pathname && url.search === location.search && url.hash) return; // a same-page #anchor
+  e.preventDefault();
+  if (url.pathname + url.search !== location.pathname + location.search) history.pushState(null, '', url.pathname + url.search);
+  dispatchEvent(new Event(ROUTE_EVENT));
 }
 
 export function useRoute(): Route {
-  const [route, setRoute] = useState<Route>(() => parseRoute(location.hash));
-  const onHash = useCallback(() => setRoute(parseRoute(location.hash)), []);
+  const [route, setRoute] = useState<Route>(() => {
+    upgradeHashLink();
+    return parseRoute(currentPath());
+  });
+  const update = useCallback(() => {
+    upgradeHashLink();
+    setRoute(parseRoute(currentPath()));
+  }, []);
   useEffect(() => {
-    addEventListener('hashchange', onHash);
-    return () => removeEventListener('hashchange', onHash);
-  }, [onHash]);
+    addEventListener('popstate', update);
+    addEventListener('hashchange', update);
+    addEventListener(ROUTE_EVENT, update);
+    document.addEventListener('click', onClick);
+    return () => {
+      removeEventListener('popstate', update);
+      removeEventListener('hashchange', update);
+      removeEventListener(ROUTE_EVENT, update);
+      document.removeEventListener('click', onClick);
+    };
+  }, [update]);
   return route;
 }

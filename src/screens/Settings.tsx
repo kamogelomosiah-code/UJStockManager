@@ -4,6 +4,7 @@ import { IconLink, LinkButton, SecondaryButton, TopBar } from '../components/ui.
 import { usePrefs, updatePrefs } from '../lib/prefs.ts';
 import type { TextSize, Theme } from '../lib/types.ts';
 import { useAccount } from '../state/account.tsx';
+import { link } from '../lib/router.ts';
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -50,7 +51,7 @@ export function SettingsScreen() {
     <div className="min-h-dvh">
       <TopBar
         left={
-          <IconLink href="#/" label="Back to home">
+          <IconLink href={link('/')} label="Back to home">
             <ArrowLeft size={22} />
           </IconLink>
         }
@@ -116,8 +117,8 @@ export function SettingsScreen() {
               <div className="space-y-4">
                 <p className="text-subtle">Sign in to keep your place and settings on every device. Reading never needs an account.</p>
                 <div className="flex flex-col gap-3 sm:flex-row">
-                  <LinkButton href="#/signin">Sign in</LinkButton>
-                  <LinkButton href="#/signup" variant="secondary">
+                  <LinkButton href={link('/signin')}>Sign in</LinkButton>
+                  <LinkButton href={link('/signup')} variant="secondary">
                     Create account
                   </LinkButton>
                 </div>

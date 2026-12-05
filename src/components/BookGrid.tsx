@@ -2,7 +2,7 @@ import { Search } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { BOOKS, type Testament } from '../data/books.ts';
 import { usePlace } from '../lib/place.ts';
-import { readPath } from '../lib/router.ts';
+import { link, readPath } from '../lib/router.ts';
 
 /** Old/New Testament tabs, a "find a book" box and the books as tiles. Tapping a book opens it. */
 export function BookGrid() {
@@ -20,7 +20,7 @@ export function BookGrid() {
   );
 
   // Open where the reader was in that book, or at chapter 1.
-  const href = (code: string) => `#${place?.book === code ? readPath(code, place.chapter, place.verse) : readPath(code, 1)}`;
+  const href = (code: string) => link(place?.book === code ? readPath(code, place.chapter, place.verse) : readPath(code, 1));
 
   return (
     <div>

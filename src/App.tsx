@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { APP_NAME } from './config.ts';
 import { BOOK_BY_CODE } from './data/books.ts';
 import { TEXT_PX, usePrefs } from './lib/prefs.ts';
+import { applySeo } from './lib/seo.ts';
+import { TRANSLATION_BY_ID } from './data/translations.ts';
 import { useRoute } from './lib/router.ts';
 import { Auth } from './screens/Auth.tsx';
 import { ResetPassword } from './screens/ResetPassword.tsx';
@@ -24,11 +26,40 @@ export default function App() {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
   }, [prefs.theme, prefs.textSize]);
 
-  const title =
-    route.name === 'read' ? `${BOOK_BY_CODE[route.book].name} ${route.chapter} · ${APP_NAME}` : route.name === 'home' ? APP_NAME : `${APP_NAME}`;
+  // Title, description and canonical address for search engines and link previews (pre-built pages start with the same).
+  const seoKey = JSON.stringify([route, prefs.translation]);
   useEffect(() => {
-    document.title = title;
-  }, [title]);
+    const abbr = TRANSLATION_BY_ID[prefs.translation]?.abbr ?? '';
+    switch (route.name) {
+      case 'read': {
+        const name = BOOK_BY_CODE[route.book].name;
+        applySeo({ title: `${name} ${route.chapter} (${abbr}) – ${APP_NAME}`, path: `read/${route.book}/${route.chapter}/` });
+        break;
+      }
+      case 'books':
+        if (route.book) {
+          const name = BOOK_BY_CODE[route.book].name;
+          applySeo({ title: `${name}: chapters – ${APP_NAME}`, description: `Read the book of ${name} online, free.`, path: `books/${route.book}/` });
+        } else applySeo({ title: `The Bible: all 66 books – ${APP_NAME}`, description: 'Every book of the Old and New Testament.', path: 'books/' });
+        break;
+      case 'home':
+        if (route.tab === 'community')
+          applySeo({ title: `Community – ${APP_NAME}`, description: 'Verses readers shared, and what they took from them.', path: 'community/' });
+        else
+          applySeo({
+            title: `${APP_NAME}: read the Bible online`,
+            description: 'Read the Bible online, free and without ads. Verse of the day, 66 books in many translations, highlights, and simple explanations of any passage.',
+          });
+        break;
+      default:
+        applySeo({
+          title: `${{ settings: 'Settings', signin: 'Sign in', signup: 'Create an account', reset: 'Reset password' }[route.name]} – ${APP_NAME}`,
+          description: 'Keep your place, highlights and settings on every device. Reading never needs an account.',
+          path: `${route.name}/`,
+          noindex: true,
+        });
+    }
+  }, [seoKey]);
 
   // A new page starts at the top (the reader places itself).
   useEffect(() => {

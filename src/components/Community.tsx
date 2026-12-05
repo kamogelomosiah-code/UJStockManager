@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { BOOK_BY_CODE } from '../data/books.ts';
 import { deletePost, feedChanged, listPosts, onFeedChange, useCommunityAvailable, type Post } from '../lib/community.ts';
 import { formatRef } from '../lib/refs.ts';
-import { readPath } from '../lib/router.ts';
+import { link, readPath } from '../lib/router.ts';
 import { timeAgo } from '../lib/time.ts';
 import { useAccount } from '../state/account.tsx';
 
@@ -141,7 +141,7 @@ export function PostCard({ post, onDelete }: { post: Post; onDelete?: () => void
           ))}
       </header>
       {post.note && <p className="mb-3 whitespace-pre-line text-[15px] leading-relaxed">{post.note}</p>}
-      <a href={book ? `#${readPath(post.book, post.chapter, post.verses[0])}` : '#/'} className="block rounded-2xl bg-page p-4 transition hover:brightness-[0.98]">
+      <a href={book ? link(readPath(post.book, post.chapter, post.verses[0])) : link('/')} className="block rounded-2xl bg-page p-4 transition hover:brightness-[0.98]">
         <p className="font-serif text-[16px] leading-relaxed">{post.text}</p>
         <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-accent">
           {reference} · {post.translation}

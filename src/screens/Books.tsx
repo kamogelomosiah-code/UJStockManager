@@ -5,6 +5,7 @@ import { BOOK_BY_CODE, BOOKS, type Book } from '../data/books.ts';
 import { loadChapterCounts } from '../lib/bible.ts';
 import { usePlace } from '../lib/place.ts';
 import { usePrefs } from '../lib/prefs.ts';
+import { link } from '../lib/router.ts';
 
 /** Step 1: choose a book (Old and New Testament). Step 2: choose a chapter from a grid. */
 export function Books({ book }: { book?: string }) {
@@ -31,7 +32,7 @@ export function Books({ book }: { book?: string }) {
       <div className="min-h-dvh">
         <TopBar
           left={
-            <IconLink href="#/" label="All books">
+            <IconLink href={link('/')} label="All books">
               <ArrowLeft size={22} />
             </IconLink>
           }
@@ -48,7 +49,7 @@ export function Books({ book }: { book?: string }) {
                 return (
                   <a
                     key={n}
-                    href={`#/read/${book}/${n}`}
+                    href={link(`/read/${book}/${n}`)}
                     className={`flex aspect-square items-center justify-center rounded-2xl text-lg font-medium tabular-nums transition-colors ${
                       here ? 'bg-accent text-on-accent' : 'bg-card hover:bg-tonal'
                     }`}
@@ -71,7 +72,7 @@ export function Books({ book }: { book?: string }) {
         {list.map((b) => (
           <li key={b.code}>
             <a
-              href={`#/books/${b.code}`}
+              href={link(`/books/${b.code}`)}
               className={`flex min-h-14 items-center rounded-2xl px-4 py-2 text-[17px] transition-colors hover:bg-tonal ${
                 place?.book === b.code ? 'font-semibold text-accent' : ''
               }`}
@@ -88,7 +89,7 @@ export function Books({ book }: { book?: string }) {
     <div className="min-h-dvh">
       <TopBar
         left={
-          <IconLink href="#/" label="Home">
+          <IconLink href={link('/')} label="Home">
             <ArrowLeft size={22} />
           </IconLink>
         }

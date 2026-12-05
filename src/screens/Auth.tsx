@@ -3,7 +3,7 @@ import { useState, type FormEvent } from 'react';
 import { checkCredentials, friendlyAuthError } from '../cloud/errors.ts';
 import { IconLink, LinkButton, PrimaryButton, TopBar } from '../components/ui.tsx';
 import { APP_NAME } from '../config.ts';
-import { navigate } from '../lib/router.ts';
+import { link, navigate } from '../lib/router.ts';
 import { useAccount } from '../state/account.tsx';
 
 const field = 'h-12 w-full rounded-2xl border-2 border-line bg-card px-4 text-base outline-none transition-colors focus:border-accent';
@@ -20,7 +20,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
     <div className="min-h-dvh">
       <TopBar
         left={
-          <IconLink href="#/" label="Back to home">
+          <IconLink href={link('/')} label="Back to home">
             <ArrowLeft size={22} />
           </IconLink>
         }
@@ -37,7 +37,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
     return shell(
       <div className="space-y-4 text-center">
         <p className="text-subtle">Accounts aren’t switched on for this site yet. You can read the whole Bible without one.</p>
-        <LinkButton href="#/">Back to home</LinkButton>
+        <LinkButton href={link('/')}>Back to home</LinkButton>
       </div>,
     );
   }
@@ -47,7 +47,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
         <p>
           You’re signed in as <strong className="break-all">{account.user.email}</strong>.
         </p>
-        <LinkButton href="#/">Go to home</LinkButton>
+        <LinkButton href={link('/')}>Go to home</LinkButton>
       </div>,
     );
   }
@@ -111,14 +111,14 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
       <div className="flex flex-col items-center gap-3 text-sm">
         {!creating && account.cloud?.capabilities.email && (
-          <a href={`#/reset?email=${encodeURIComponent(email.trim())}`} className="font-medium text-accent underline-offset-2 hover:underline">
+          <a href={link(`/reset?email=${encodeURIComponent(email.trim())}`)} className="font-medium text-accent underline-offset-2 hover:underline">
             Forgot password?
           </a>
         )}
-        <a href={creating ? '#/signin' : '#/signup'} className="font-medium text-accent underline-offset-2 hover:underline">
+        <a href={creating ? link('/signin') : link('/signup')} className="font-medium text-accent underline-offset-2 hover:underline">
           {creating ? 'Already have an account? Sign in' : 'New here? Create an account'}
         </a>
-        <a href="#/" className="text-subtle underline-offset-2 hover:underline">
+        <a href={link('/')} className="text-subtle underline-offset-2 hover:underline">
           Keep reading without an account
         </a>
       </div>

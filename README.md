@@ -40,13 +40,22 @@ sign-up, sign-in, saved data and email codes. Follow **[docs/ACCOUNTS-SETUP.md](
 
 ## Hosting
 
-The site is static files, so any host works. This repository is set up for:
+This repository is set up for:
 
-- **GitHub Pages:** `.github/workflows/deploy.yml` builds and publishes to the `gh-pages` branch on every push to `main`
-  (https://kamogelomosiah-code.github.io/UJStockManager/). It has no server, so set the `VITE_API_URL` variable to your Render address if you want accounts there.
 - **Render (web service):** build `npm install && npm run build`, start `npm start`. `server.mjs` serves `dist/` and the accounts API.
+- **GitHub Pages:** `.github/workflows/deploy.yml` builds and publishes to the `gh-pages` branch on every push to `main`
+  (https://kamogelomosiah-code.github.io/mybible/). It has no server, so set the `VITE_API_URL` variable to your Render address if you want accounts there.
 
-All pages use `#/…` addresses (for example `#/read/JHN/3/16`), so no server rules are needed anywhere.
+Pages have real addresses (`/read/JHN/3/16`), and `npm run build` pre-builds an HTML page for every book and chapter, plus `sitemap.xml`,
+`robots.txt`, the app manifest and `404.html` (see [docs/SITEMAP.md](docs/SITEMAP.md)). Settings for the build:
+
+| Variable | What | Default |
+| --- | --- | --- |
+| `SITE_URL` | The site's main address, used in canonical links, the sitemap and link previews | `https://mybible.space/` |
+| `VITE_BASE` | The folder the site is served from | `/` (the Pages workflow sets `/mybible/`) |
+
+Set `SITE_URL` to the same address on Render and in the repository variables, so search engines see one site, not two.
+Icons live in `public/icons/` (`icon.svg` is the source; `node scripts/build_icons.cjs` redraws the PNGs and `public/og-image.png`).
 
 ## Bible text and licences
 
