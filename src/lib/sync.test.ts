@@ -1,9 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reconcile } from './sync.ts';
+import { reconcile, reconcileHighlights } from './sync.ts';
 import type { Place, Prefs } from './types.ts';
 
-const prefs = (over: Partial<Prefs> = {}): Prefs => ({ textSize: 'medium', theme: 'light', name: '', updatedAt: 0, ...over });
+const prefs = (over: Partial<Prefs> = {}): Prefs => ({ textSize: 'medium', theme: 'light', name: '', translation: 'BSB', updatedAt: 0, ...over });
 const place = (updatedAt: number, over: Partial<Place> = {}): Place => ({ book: 'JHN', chapter: 3, verse: 16, updatedAt, ...over });
 
 test('a new account takes the place and settings from this device', () => {
@@ -37,7 +37,7 @@ test('a device that never read anything adopts the account place', () => {
 test('untouched defaults never overwrite saved settings', () => {
   const remote = { name: 'Nadine', textSize: 'large' as const, theme: 'dark' as const, prefsUpdatedAt: 300 };
   const r = reconcile({ place: null, prefs: prefs() }, remote);
-  assert.deepEqual(r.prefs, { textSize: 'large', theme: 'dark', name: 'Nadine', updatedAt: 300 });
+  assert.deepEqual(r.prefs, { textSize: 'large', theme: 'dark', name: 'Nadine', translation: 'BSB', updatedAt: 300 });
   assert.equal(r.pushPrefs, false);
 });
 
@@ -52,4 +52,14 @@ test('bad values from the account are ignored', () => {
   const r = reconcile({ place: null, prefs: prefs({ textSize: 'large' }) }, remote);
   assert.equal(r.prefs.textSize, 'large');
   assert.equal(r.prefs.theme, 'light');
+});
+
+test('highlights: newer set wins, bad entries are dropped', () => {
+  const local = { items: { 'JHN.3.16': 'yellow' as const }, updatedAt: 100 };
+  const newer = reconcileHighlights(local, { highlights: { 'PSA.23.1': 'green', bad: 'yellow', 'GEN.1.1': 'purple' } as never, highlightsUpdatedAt: 200 });
+  assert.deepEqual(newer, { highlights: { items: { 'PSA.23.1': 'green' }, updatedAt: 200 }, push: false });
+  const older = reconcileHighlights(local, { highlights: {}, highlightsUpdatedAt: 50 });
+  assert.equal(older.highlights, local);
+  assert.equal(older.push, true);
+  assert.equal(reconcileHighlights({ items: {}, updatedAt: 0 }, null).push, false);
 });

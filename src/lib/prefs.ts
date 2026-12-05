@@ -1,5 +1,7 @@
 // Reader settings (text size, light/dark, first name). Saved on this device straight away; synced to the account when signed in.
 import { useSyncExternalStore } from 'react';
+import { DEFAULT_TRANSLATION } from '../config.ts';
+import { TRANSLATION_BY_ID } from '../data/translations.ts';
 import type { Prefs, TextSize } from './types.ts';
 
 export const TEXT_PX: Record<TextSize, number> = { small: 16, medium: 18, large: 21 };
@@ -11,13 +13,14 @@ function systemTheme(): Prefs['theme'] {
 }
 
 function load(): Prefs {
-  const base: Prefs = { textSize: 'medium', theme: systemTheme(), name: '', updatedAt: 0 };
+  const base: Prefs = { textSize: 'medium', theme: systemTheme(), name: '', translation: DEFAULT_TRANSLATION, updatedAt: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(KEY) || '{}');
     return {
       textSize: saved.textSize in TEXT_PX ? saved.textSize : base.textSize,
       theme: saved.theme === 'dark' || saved.theme === 'light' ? saved.theme : base.theme,
       name: typeof saved.name === 'string' ? saved.name : '',
+      translation: TRANSLATION_BY_ID[saved.translation] ? saved.translation : DEFAULT_TRANSLATION,
       updatedAt: Number(saved.updatedAt) || 0,
     };
   } catch {
@@ -37,7 +40,7 @@ function commit(next: Prefs) {
 export const getPrefs = (): Prefs => current;
 
 /** The user changed a setting. */
-export function updatePrefs(patch: Partial<Pick<Prefs, 'textSize' | 'theme' | 'name'>>): void {
+export function updatePrefs(patch: Partial<Pick<Prefs, 'textSize' | 'theme' | 'name' | 'translation'>>): void {
   commit({ ...current, ...patch, updatedAt: Date.now() });
 }
 

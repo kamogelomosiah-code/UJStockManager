@@ -1,23 +1,36 @@
 import type { Profile } from '../lib/types.ts';
 import type { Cloud, CloudUser } from './types.ts';
 
-const TOKEN_KEY = 'app.token';
+export const TOKEN_KEY = 'app.token';
 
-interface Info {
+export interface ServerInfo {
   accounts?: boolean;
   email?: boolean;
+  ai?: boolean;
+  community?: boolean;
+}
+type Info = ServerInfo;
+
+let infoPromise: Promise<ServerInfo | null> | null = null;
+
+/** What this site's server offers (accounts, AI). Asked once; null when there is no server (e.g. a static host with no VITE_API_URL). */
+export function serverInfo(base: string, timeoutMs = 60_000): Promise<ServerInfo | null> {
+  infoPromise ??= (async () => {
+    try {
+      const res = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/json' } });
+      if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return null;
+      return (await res.json()) as ServerInfo;
+    } catch {
+      return null;
+    }
+  })();
+  return infoPromise;
 }
 
 /** Asks the server whether accounts are switched on. Null means no: the app then works without sign-in. */
-export async function probeAccounts(base: string, timeoutMs = 60_000): Promise<Info | null> {
-  try {
-    const res = await fetch(`${base}/api/health`, { signal: AbortSignal.timeout(timeoutMs), headers: { Accept: 'application/json' } });
-    if (!res.ok || !(res.headers.get('content-type') || '').includes('json')) return null;
-    const info = (await res.json()) as Info;
-    return info.accounts ? info : null;
-  } catch {
-    return null;
-  }
+export async function probeAccounts(base: string): Promise<Info | null> {
+  const info = await serverInfo(base);
+  return info?.accounts ? info : null;
 }
 
 /** Sign-in and saved places through the site's own API (which stores them in MasterAPI). */

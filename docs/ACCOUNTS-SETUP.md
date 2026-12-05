@@ -26,6 +26,14 @@ Open the Render service → **Environment** → add these, then **Save** (Render
 
 When these are set, the home page shows **Sign in** and Settings shows an **Account** section. Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader.
 
+## What the server also does
+
+With `MASTERAPI_URL` and `MASTERAPI_KEY` set, two more things switch on, with nothing else to configure:
+
+- **Explain (AI)** uses MasterAPI's `POST /ai/chat` (streaming). Anyone can use it, limited to 30 questions an hour per visitor.
+- **Community** posts are stored in the MasterAPI collection `bible_posts`. Anyone can read them; posting needs an account (10 posts an hour each), and people
+  can remove their own posts. There is no moderation screen yet: to take a post down, delete it from `bible_posts` in the MasterAPI console.
+
 ## 2. Forgot password (needs one MasterAPI detail)
 
 MasterAPI's SDK can email a code (`otp.send` / `otp.verify`) but has no call for setting a new password after a forgotten one. So **Forgot password?** stays

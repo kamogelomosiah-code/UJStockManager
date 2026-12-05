@@ -3,7 +3,7 @@ import { BOOK_BY_CODE } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 
 export type Route =
-  | { name: 'home' }
+  | { name: 'home'; tab?: 'community' }
   | { name: 'signin' }
   | { name: 'signup' }
   | { name: 'reset'; email: string }
@@ -19,6 +19,7 @@ export function parseRoute(hash: string): Route {
   const parts = path.split('/').filter(Boolean);
   const [a, b, c, d] = parts;
   if (!a) return HOME;
+  if (a === 'community') return { name: 'home', tab: 'community' };
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };

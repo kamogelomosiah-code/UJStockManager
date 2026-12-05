@@ -6,6 +6,8 @@ export interface Prefs {
   textSize: TextSize;
   theme: Theme;
   name: string;
+  /** Bible translation id (folder under public/bibles). */
+  translation: string;
   updatedAt: number;
 }
 
@@ -27,6 +29,17 @@ export interface Profile {
   updatedAt?: number;
   textSize?: TextSize;
   theme?: Theme;
+  translation?: string;
   /** When settings were last changed. */
   prefsUpdatedAt?: number;
+  /** Highlighted verses: "JHN.3.16" -> colour. */
+  highlights?: Record<string, HighlightColor>;
+  highlightsUpdatedAt?: number;
+}
+
+export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
+
+export interface Highlights {
+  items: Record<string, HighlightColor>;
+  updatedAt: number;
 }

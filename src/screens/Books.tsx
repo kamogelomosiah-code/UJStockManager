@@ -2,26 +2,27 @@ import { ArrowLeft } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { IconLink, TopBar } from '../components/ui.tsx';
 import { BOOK_BY_CODE, BOOKS, type Book } from '../data/books.ts';
-import { DEFAULT_TRANSLATION } from '../config.ts';
 import { loadChapterCounts } from '../lib/bible.ts';
 import { usePlace } from '../lib/place.ts';
+import { usePrefs } from '../lib/prefs.ts';
 
 /** Step 1: choose a book (Old and New Testament). Step 2: choose a chapter from a grid. */
 export function Books({ book }: { book?: string }) {
   const place = usePlace();
+  const { translation } = usePrefs();
   const [counts, setCounts] = useState<Record<string, number> | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     let live = true;
-    loadChapterCounts(DEFAULT_TRANSLATION).then(
+    loadChapterCounts(translation).then(
       (c) => live && setCounts(c),
       () => live && setFailed(true),
     );
     return () => {
       live = false;
     };
-  }, []);
+  }, [translation]);
 
   if (book) {
     const chosen = BOOK_BY_CODE[book];
@@ -30,7 +31,7 @@ export function Books({ book }: { book?: string }) {
       <div className="min-h-dvh">
         <TopBar
           left={
-            <IconLink href="#/books" label="All books">
+            <IconLink href="#/" label="All books">
               <ArrowLeft size={22} />
             </IconLink>
           }

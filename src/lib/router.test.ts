@@ -34,3 +34,7 @@ test('readPath leaves out verse 1', () => {
   assert.equal(readPath('JHN', 3, 1), '/read/JHN/3');
   assert.equal(readPath('JHN', 3), '/read/JHN/3');
 });
+
+test('the community tab on home has its own address', () => {
+  assert.deepEqual(parseRoute('#/community'), { name: 'home', tab: 'community' });
+});

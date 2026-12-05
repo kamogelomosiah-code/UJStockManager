@@ -1,7 +1,28 @@
-import type { Place, Prefs, Profile } from './types.ts';
+import type { Highlights, HighlightColor, Place, Prefs, Profile } from './types.ts';
 
 const SIZES = ['small', 'medium', 'large'];
 const THEMES = ['light', 'dark'];
+export const HIGHLIGHT_COLORS: HighlightColor[] = ['yellow', 'green', 'blue', 'pink'];
+export const REF_RE = /^[0-9A-Z]{3}\.\d{1,3}\.\d{1,3}$/;
+
+/** Only well-formed entries survive, so a bad record can't break the reader. */
+export function cleanHighlights(input: unknown): Record<string, HighlightColor> {
+  const out: Record<string, HighlightColor> = {};
+  if (!input || typeof input !== 'object') return out;
+  for (const [k, v] of Object.entries(input)) if (REF_RE.test(k) && HIGHLIGHT_COLORS.includes(v as HighlightColor)) out[k] = v as HighlightColor;
+  return out;
+}
+
+export function profileFromHighlights(h: Highlights): Profile {
+  return { highlights: h.items, highlightsUpdatedAt: h.updatedAt };
+}
+
+/** Highlights: the newer of the device's and the account's set wins. */
+export function reconcileHighlights(local: Highlights, remote: Profile | null): { highlights: Highlights; push: boolean } {
+  const at = Number(remote?.highlightsUpdatedAt) || 0;
+  if (remote && at > local.updatedAt) return { highlights: { items: cleanHighlights(remote.highlights), updatedAt: at }, push: false };
+  return { highlights: local, push: local.updatedAt > at };
+}
 
 export function placeFromProfile(p: Profile | null): Place | null {
   if (!p?.lastBook || !Number.isInteger(p.lastChapter) || !(p.lastChapter! >= 1)) return null;
@@ -18,7 +39,7 @@ export function profileFromPlace(pl: Place): Profile {
 }
 
 export function profileFromPrefs(pr: Prefs): Profile {
-  return { name: pr.name, textSize: pr.textSize, theme: pr.theme, prefsUpdatedAt: pr.updatedAt };
+  return { name: pr.name, textSize: pr.textSize, theme: pr.theme, translation: pr.translation, prefsUpdatedAt: pr.updatedAt };
 }
 
 export interface Reconciled {
@@ -45,6 +66,7 @@ export function reconcile(local: { place: Place | null; prefs: Prefs }, remote: 
       textSize: SIZES.includes(remote.textSize as string) ? remote.textSize! : local.prefs.textSize,
       theme: THEMES.includes(remote.theme as string) ? remote.theme! : local.prefs.theme,
       name: typeof remote.name === 'string' ? remote.name : local.prefs.name,
+      translation: typeof remote.translation === 'string' && remote.translation ? remote.translation : local.prefs.translation,
       updatedAt: remotePrefsAt,
     };
   } else if (local.prefs.updatedAt > remotePrefsAt) {

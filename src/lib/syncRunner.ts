@@ -1,6 +1,6 @@
 import type { Cloud } from '../cloud/types.ts';
-import { profileFromPlace, profileFromPrefs, reconcile } from './sync.ts';
-import type { Place, Prefs, Profile } from './types.ts';
+import { profileFromHighlights, profileFromPlace, profileFromPrefs, reconcile, reconcileHighlights } from './sync.ts';
+import type { Highlights, Place, Prefs, Profile } from './types.ts';
 
 export interface SyncDeps {
   getPlace(): Place | null;
@@ -9,6 +9,10 @@ export interface SyncDeps {
   getPrefs(): Prefs;
   adoptPrefs(prefs: Prefs): void;
   subscribePrefs(listener: () => void): () => void;
+  /** Highlights are optional so older callers keep working. */
+  getHighlights?(): Highlights;
+  adoptHighlights?(h: Highlights): void;
+  subscribeHighlights?(listener: () => void): () => void;
 }
 
 /** The place is sent at most this often while the user reads. */
@@ -27,6 +31,8 @@ export function startSync(cloud: Cloud, uid: string, deps: SyncDeps): () => void
   let prefsTimer: ReturnType<typeof setTimeout> | undefined;
   let sentPlaceAt = 0;
   let sentPrefsAt = 0;
+  let hlTimer: ReturnType<typeof setTimeout> | undefined;
+  let sentHlAt = 0;
   const unsubscribe: (() => void)[] = [];
 
   const send = async (fields: Profile) => {
@@ -53,12 +59,21 @@ export function startSync(cloud: Cloud, uid: string, deps: SyncDeps): () => void
     if (await send(profileFromPrefs(prefs))) sentPrefsAt = Math.max(sentPrefsAt, prefs.updatedAt);
   };
 
+  const flushHighlights = async () => {
+    hlTimer = undefined;
+    const h = deps.getHighlights?.();
+    if (stopped || !h || h.updatedAt <= sentHlAt) return;
+    if (await send(profileFromHighlights(h))) sentHlAt = Math.max(sentHlAt, h.updatedAt);
+  };
+
   const onVisibility = () => {
     if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
       if (placeTimer) clearTimeout(placeTimer);
       if (prefsTimer) clearTimeout(prefsTimer);
+      if (hlTimer) clearTimeout(hlTimer);
       void flushPlace();
       void flushPrefs();
+      void flushHighlights();
     }
   };
 
@@ -76,6 +91,11 @@ export function startSync(cloud: Cloud, uid: string, deps: SyncDeps): () => void
     // Whatever now sits on the device is at least as new as the account, except when we push it below.
     sentPlaceAt = result.pushPlace ? 0 : (result.place?.updatedAt ?? 0);
     sentPrefsAt = result.pushPrefs ? 0 : result.prefs.updatedAt;
+    if (deps.getHighlights && deps.adoptHighlights) {
+      const hl = reconcileHighlights(deps.getHighlights(), remote);
+      if (hl.highlights !== deps.getHighlights()) deps.adoptHighlights(hl.highlights);
+      sentHlAt = hl.push ? 0 : hl.highlights.updatedAt;
+    }
 
     unsubscribe.push(
       deps.subscribePlace(() => {
@@ -86,17 +106,26 @@ export function startSync(cloud: Cloud, uid: string, deps: SyncDeps): () => void
         prefsTimer = setTimeout(flushPrefs, PREFS_DELAY_MS);
       }),
     );
+    if (deps.subscribeHighlights) {
+      unsubscribe.push(
+        deps.subscribeHighlights(() => {
+          if (hlTimer) clearTimeout(hlTimer);
+          hlTimer = setTimeout(flushHighlights, PREFS_DELAY_MS);
+        }),
+      );
+    }
     if (typeof document !== 'undefined') {
       document.addEventListener('visibilitychange', onVisibility);
       unsubscribe.push(() => document.removeEventListener('visibilitychange', onVisibility));
     }
-    await Promise.all([flushPlace(), flushPrefs()]);
+    await Promise.all([flushPlace(), flushPrefs(), flushHighlights()]);
   })();
 
   return () => {
     stopped = true;
     if (placeTimer) clearTimeout(placeTimer);
     if (prefsTimer) clearTimeout(prefsTimer);
+    if (hlTimer) clearTimeout(hlTimer);
     unsubscribe.forEach((u) => u());
   };
 }

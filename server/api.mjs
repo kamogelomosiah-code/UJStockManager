@@ -8,6 +8,10 @@
 //   POST /api/auth/reset/confirm    { email, code, password }           -> { token, user }
 //   GET  /api/profile               (Bearer token)                      -> { profile }
 //   PUT  /api/profile               (Bearer token) { ...fields }        -> { profile }
+//   GET  /api/posts?page=1          community feed (anyone)              -> { posts, more }
+//   POST /api/posts                 (Bearer token) { book, chapter, verses, translation, text, note } -> { post }
+//   DELETE /api/posts/<id>          (Bearer token, own posts only)      -> { ok }
+//   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }
 import { createHash } from 'node:crypto';
 import { MasterError } from './masterapi.mjs';
 import { createLimiter } from './ratelimit.mjs';
@@ -19,7 +23,20 @@ const sha256 = (s) => createHash('sha256').update(s).digest('hex');
 const MINUTE = 60_000;
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
-const MAX_BODY = 16 * 1024;
+const MAX_BODY = 256 * 1024; // highlights can be a few thousand entries
+const MAX_HIGHLIGHTS = 5000;
+
+const AI_SYSTEM =
+  'You help everyday readers understand the Bible. Answer in plain, warm English, in two to four short paragraphs (under 220 words), ' +
+  'with no headings or lists unless asked. Stay faithful to the text and to mainstream Christian scholarship; say so briefly when traditions read it differently. ' +
+  'Do not invent quotes, dates or facts. Do not preach or pressure. Refer to other passages by book, chapter and verse when it helps.';
+const AI_KINDS = {
+  meaning: 'What does this mean? Explain it simply.',
+  context: 'Give the background: who wrote it and to whom, what is happening around it in the book, and any history or culture that helps.',
+  apply: 'How could someone live this out today? Offer two or three practical thoughts.',
+  question: '',
+};
+const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink'];
 
 class HttpError extends Error {
   constructor(status, code, message) {
@@ -64,8 +81,21 @@ export function cleanProfile(input, now = Date.now()) {
         if (!Number.isInteger(v) || v < 1 || v > 200) throw bad(k);
         out.lastVerse = v;
         break;
+      case 'translation':
+        if (typeof v !== 'string' || !/^[A-Za-z0-9]{2,16}$/.test(v)) throw bad(k);
+        out.translation = v;
+        break;
+      case 'highlights': {
+        if (!v || typeof v !== 'object' || Array.isArray(v)) throw bad(k);
+        const entries = Object.entries(v);
+        if (entries.length > MAX_HIGHLIGHTS) throw bad(k);
+        for (const [ref, color] of entries) if (!/^[0-9A-Z]{3}\.\d{1,3}\.\d{1,3}$/.test(ref) || !HIGHLIGHT_COLORS.includes(color)) throw bad(k);
+        out.highlights = v;
+        break;
+      }
       case 'updatedAt':
       case 'prefsUpdatedAt':
+      case 'highlightsUpdatedAt':
         out[k] = time(v, k);
         break;
       case 'textSize':
@@ -83,7 +113,7 @@ export function cleanProfile(input, now = Date.now()) {
   return out;
 }
 
-export function createApi({ master, allowedOrigins = [], trustProxy = false, ipLimit = 40, now = () => Date.now(), log = console }) {
+export function createApi({ master, allowedOrigins = [], trustProxy = false, ipLimit = 40, aiLimit = 30, now = () => Date.now(), log = console }) {
   const profileKey = (uid) => `bible-profile-${uid}`;
   const corsOrigins = new Set(allowedOrigins.map(originOf).filter(Boolean));
 
@@ -92,6 +122,8 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
   const resetPerEmail = createLimiter(3, 60 * MINUTE, now);
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
   const codeTries = createLimiter(5, 15 * MINUTE, now);
+  const aiPerIp = createLimiter(aiLimit, 60 * MINUTE, now);
+  const postsPerUser = createLimiter(10, 60 * MINUTE, now);
 
   const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
   const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
@@ -153,7 +185,7 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword }),
+    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true }),
 
     'POST /api/auth/signup': async (req, body) => {
       const email = normalizeEmail(body.email);
@@ -221,6 +253,92 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
     },
   };
 
+  const POSTS = 'bible_posts';
+  const PAGE = 20;
+  const clean = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '').trim().slice(0, max) : '');
+
+  async function optionalUser(req) {
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+    if (!m) return null;
+    try {
+      return await master.me(m[1]);
+    } catch {
+      return null;
+    }
+  }
+
+  const publicPost = (d, viewerUid) => ({
+    id: String(d.id ?? d._id),
+    name: d.name || 'A reader',
+    book: d.book,
+    chapter: d.chapter,
+    verses: d.verses,
+    translation: d.translation,
+    text: d.text,
+    note: d.note || '',
+    createdAt: d.createdAt,
+    mine: Boolean(viewerUid && d.uid === viewerUid),
+  });
+
+  async function listPosts(req, url) {
+    const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
+    const viewer = await optionalUser(req);
+    const { items, pagination } = await master.dataList(POSTS, { sort: '-createdAt', limit: PAGE, page });
+    const uid = viewer ? uidOf(viewer) : null;
+    return { posts: items.map((d) => publicPost(d, uid)), more: pagination ? pagination.page < pagination.pages : items.length === PAGE };
+  }
+
+  async function createPost(req, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const book = typeof body.book === 'string' && /^[0-9A-Z]{3}$/.test(body.book) ? body.book : null;
+    const chapter = Number.isInteger(body.chapter) && body.chapter >= 1 && body.chapter <= 150 ? body.chapter : null;
+    const verses = Array.isArray(body.verses) && body.verses.length >= 1 && body.verses.length <= 40 && body.verses.every((v) => Number.isInteger(v) && v >= 1 && v <= 200) ? [...new Set(body.verses)].sort((a, b) => a - b) : null;
+    const translation = typeof body.translation === 'string' && /^[A-Za-z0-9]{2,16}$/.test(body.translation) ? body.translation : null;
+    const text = clean(body.text, 2000);
+    const note = clean(body.note, 600);
+    if (!book || !chapter || !verses || !translation || !text) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
+    if (!postsPerUser.hit(uid)) throw new HttpError(429, 'post/too-many', 'You’ve shared a lot this hour. Try again a little later');
+    const profile = (await master.kvGet(profileKey(uid))) ?? {};
+    const name = clean(profile.name, 40) || 'A reader';
+    const doc = await master.dataCreate(POSTS, { uid, name, book, chapter, verses, translation, text, note, createdAt: now() });
+    return { post: publicPost({ uid, name, book, chapter, verses, translation, text, note, createdAt: now(), ...doc }, uid) };
+  }
+
+  async function deletePost(req, id) {
+    const user = await requireUser(req);
+    const doc = await master.dataGet(POSTS, id);
+    if (!doc) throw new HttpError(404, 'post/not-found', 'That post is already gone');
+    if (doc.uid !== uidOf(user)) throw new HttpError(403, 'post/not-yours', 'You can only remove your own posts');
+    await master.dataRemove(POSTS, id);
+    return { ok: true };
+  }
+
+  /** Explain a passage with MasterAPI's AI. Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
+  async function explain(req, body, res, cors) {
+    const kind = AI_KINDS[body.kind] ? body.kind : null;
+    const reference = typeof body.reference === 'string' ? body.reference.trim().slice(0, 80) : '';
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    const question = typeof body.question === 'string' ? body.question.trim() : '';
+    if (!kind || !reference || !text || text.length > 4000 || question.length > 300 || (kind === 'question' && !question)) {
+      throw new HttpError(400, 'ai/bad-request', 'Choose some verses first');
+    }
+    if (!aiPerIp.hit(clientIp(req))) throw new HttpError(429, 'ai/too-many-requests', 'You’ve asked a lot this hour. Try again a little later');
+    const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
+    const prompt = `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"\n\n${kind === 'question' ? question : AI_KINDS[kind]}`;
+    const stream = await master.aiStream({ prompt, system: AI_SYSTEM });
+    res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });
+    const event = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
+    try {
+      for await (const delta of stream) event({ delta });
+      event({ done: true });
+    } catch (e) {
+      log.error('[ai]', e);
+      event({ error: 'The answer was cut off. Try again' });
+    }
+    res.end();
+  }
+
   /** Handles /api/* requests. Returns false for anything else so the caller can serve the website. */
   return async function handle(req, res) {
     const url = new URL(req.url || '/', 'http://x');
@@ -232,7 +350,7 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
       cors['Access-Control-Allow-Origin'] = origin;
       cors['Vary'] = 'Origin';
       cors['Access-Control-Allow-Headers'] = 'Authorization, Content-Type';
-      cors['Access-Control-Allow-Methods'] = 'GET, POST, PUT, OPTIONS';
+      cors['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS';
       cors['Access-Control-Max-Age'] = '600';
     }
     if (req.method === 'OPTIONS') {
@@ -241,15 +359,27 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
     }
     const route = routes[`${req.method} ${url.pathname}`];
     try {
+      if (url.pathname === '/api/posts') {
+        if (req.method === 'GET') return send(res, 200, await listPosts(req, url), cors), true;
+        if (req.method === 'POST') return send(res, 200, await createPost(req, await readBody(req)), cors), true;
+      }
+      const postId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
+      if (postId && req.method === 'DELETE') return send(res, 200, await deletePost(req, postId[1]), cors), true;
+      if (req.method === 'POST' && url.pathname === '/api/ai/explain') {
+        await explain(req, await readBody(req), res, cors);
+        return true;
+      }
       if (!route) throw new HttpError(404, 'request/not-found', 'Not found');
       if (url.pathname.startsWith('/api/auth/') && !perIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
       const body = req.method === 'GET' ? {} : await readBody(req);
       send(res, 200, await route(req, body), cors);
     } catch (e) {
-      if (e instanceof HttpError) send(res, e.status, { error: { code: e.code, message: e.message } }, cors);
+      if (res.headersSent) res.end();
+      else if (e instanceof HttpError) send(res, e.status, { error: { code: e.code, message: e.message } }, cors);
       else {
         log.error('[api]', e);
-        send(res, 502, { error: { code: 'server/storage-unavailable', message: 'The saved data could not be reached. Try again in a moment.' } }, cors);
+        const ai = url.pathname.startsWith('/api/ai/');
+        send(res, 502, { error: { code: ai ? 'ai/unavailable' : 'server/storage-unavailable', message: 'The saved data could not be reached. Try again in a moment.' } }, cors);
       }
     }
     return true;
