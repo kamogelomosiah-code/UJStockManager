@@ -8,6 +8,7 @@ export interface ServerInfo {
   email?: boolean;
   ai?: boolean;
   community?: boolean;
+  plans?: boolean;
 }
 type Info = ServerInfo;
 

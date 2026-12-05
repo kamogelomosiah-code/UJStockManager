@@ -1,5 +1,6 @@
 import { ChevronDown, ChevronLeft, ChevronRight, Home, Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { PlanBanner } from '../components/PlanBanner.tsx';
 import { TranslationChip } from '../components/TranslationPicker.tsx';
 import { ExplainSheet, VerseActions } from '../components/VerseActions.tsx';
 import { IconLink, TopBar } from '../components/ui.tsx';
@@ -299,6 +300,7 @@ export function Reader({ book, chapter, verse }: { book: string; chapter: number
             {!chosen && (
               <p className="mx-auto mt-6 max-w-[65ch] text-center text-sm text-muted">Tap a verse to highlight it{ai ? ' or ask what it means' : ''}.</p>
             )}
+            <PlanBanner key={`${book}.${chapter}`} book={book} chapter={chapter} />
             <nav className="mx-auto mt-10 grid max-w-[65ch] grid-cols-2 gap-3">
               {navButton(prev, -1)}
               {navButton(next, 1)}

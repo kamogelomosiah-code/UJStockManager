@@ -3,7 +3,9 @@ import { BOOK_BY_CODE } from '../data/books.ts';
 import { TRANSLATION_BY_ID } from '../data/translations.ts';
 
 export type Route =
-  | { name: 'home'; tab?: 'community' }
+  | { name: 'home'; tab?: 'community' | 'plans' }
+  | { name: 'plan'; id: string }
+  | { name: 'newPlan' }
   | { name: 'signin' }
   | { name: 'signup' }
   | { name: 'reset'; email: string }
@@ -20,6 +22,11 @@ export function parseRoute(hash: string): Route {
   const [a, b, c, d] = parts;
   if (!a) return HOME;
   if (a === 'community') return { name: 'home', tab: 'community' };
+  if (a === 'plans') {
+    if (b === 'new') return { name: 'newPlan' };
+    if (b && /^[A-Za-z0-9_-]{1,64}$/.test(b)) return { name: 'plan', id: b };
+    return { name: 'home', tab: 'plans' };
+  }
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };
@@ -34,6 +41,8 @@ export function parseRoute(hash: string): Route {
   }
   return HOME;
 }
+
+export const planPath = (id: string) => `/plans/${id}`;
 
 export function readPath(book: string, chapter: number, verse?: number): string {
   return `/read/${book}/${chapter}${verse && verse > 1 ? `/${verse}` : ''}`;

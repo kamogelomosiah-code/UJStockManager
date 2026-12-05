@@ -11,9 +11,14 @@
 //   GET  /api/posts?page=1          community feed (anyone)              -> { posts, more }
 //   POST /api/posts                 (Bearer token) { book, chapter, verses, translation, text, note } -> { post }
 //   DELETE /api/posts/<id>          (Bearer token, own posts only)      -> { ok }
-//   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }
+//   GET  /api/plans?page=1          reading plans readers shared (anyone) -> { plans: [summary], more }
+//   GET  /api/plans/<id>            one shared plan with its days         -> { plan }
+//   POST /api/plans                 (Bearer token) { title, description, days, name } -> { plan }
+//   DELETE /api/plans/<id>          (Bearer token, own plans only)      -> { ok }
+//   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (Gemini when GEMINI_API_KEY is set)
 import { createHash } from 'node:crypto';
 import { MasterError } from './masterapi.mjs';
+import { cleanPlanDays, cleanPlanProgress, PLAN_ID_RE, PLAN_LIMITS } from './plans.mjs';
 import { createLimiter } from './ratelimit.mjs';
 
 const normalizeEmail = (e) => String(e ?? '').trim().toLowerCase();
@@ -37,6 +42,8 @@ const AI_KINDS = {
   question: '',
 };
 const HIGHLIGHT_COLORS = ['yellow', 'green', 'blue', 'pink'];
+/** Looks a shared verse can have (the same as the verse image themes in src/lib/verseImage.ts). */
+export const VERSE_STYLES = ['paper', 'sand', 'sage', 'sky', 'night'];
 
 class HttpError extends Error {
   constructor(status, code, message) {
@@ -93,9 +100,16 @@ export function cleanProfile(input, now = Date.now()) {
         out.highlights = v;
         break;
       }
+      case 'plans': {
+        const plans = cleanPlanProgress(v, (t) => time(t, k));
+        if (!plans) throw bad(k);
+        out.plans = plans;
+        break;
+      }
       case 'updatedAt':
       case 'prefsUpdatedAt':
       case 'highlightsUpdatedAt':
+      case 'plansUpdatedAt':
         out[k] = time(v, k);
         break;
       case 'textSize':
@@ -113,7 +127,16 @@ export function cleanProfile(input, now = Date.now()) {
   return out;
 }
 
-export function createApi({ master, allowedOrigins = [], trustProxy = false, ipLimit = 40, aiLimit = 30, now = () => Date.now(), log = console }) {
+export function createApi({
+  master,
+  ai = { name: 'masterapi', stream: (o) => master.aiStream(o) },
+  allowedOrigins = [],
+  trustProxy = false,
+  ipLimit = 40,
+  aiLimit = 30,
+  now = () => Date.now(),
+  log = console,
+}) {
   const profileKey = (uid) => `bible-profile-${uid}`;
   const corsOrigins = new Set(allowedOrigins.map(originOf).filter(Boolean));
 
@@ -124,6 +147,7 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
   const codeTries = createLimiter(5, 15 * MINUTE, now);
   const aiPerIp = createLimiter(aiLimit, 60 * MINUTE, now);
   const postsPerUser = createLimiter(10, 60 * MINUTE, now);
+  const plansPerUser = createLimiter(10, 60 * MINUTE, now);
 
   const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
   const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
@@ -185,7 +209,7 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true }),
+    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword, ai: true, community: true, plans: true }),
 
     'POST /api/auth/signup': async (req, body) => {
       const email = normalizeEmail(body.email);
@@ -276,9 +300,17 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
     translation: d.translation,
     text: d.text,
     note: d.note || '',
+    ...(VERSE_STYLES.includes(d.style) ? { style: d.style } : {}),
     createdAt: d.createdAt,
     mine: Boolean(viewerUid && d.uid === viewerUid),
   });
+
+  /** The name to show on something a reader shares: the one they typed, else the one on their profile. Sharing needs a name. */
+  async function sharerName(uid, typed) {
+    const name = clean(typed, 40) || clean(((await master.kvGet(profileKey(uid))) ?? {}).name, 40);
+    if (!name) throw new HttpError(400, 'share/no-name', 'Add your name so others know who shared this');
+    return name;
+  }
 
   async function listPosts(req, url) {
     const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
@@ -297,12 +329,13 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
     const translation = typeof body.translation === 'string' && /^[A-Za-z0-9]{2,16}$/.test(body.translation) ? body.translation : null;
     const text = clean(body.text, 2000);
     const note = clean(body.note, 600);
+    const style = VERSE_STYLES.includes(body.style) ? body.style : undefined;
     if (!book || !chapter || !verses || !translation || !text) throw new HttpError(400, 'post/invalid', 'Choose a verse to share');
+    const name = await sharerName(uid, body.name);
     if (!postsPerUser.hit(uid)) throw new HttpError(429, 'post/too-many', 'You’ve shared a lot this hour. Try again a little later');
-    const profile = (await master.kvGet(profileKey(uid))) ?? {};
-    const name = clean(profile.name, 40) || 'A reader';
-    const doc = await master.dataCreate(POSTS, { uid, name, book, chapter, verses, translation, text, note, createdAt: now() });
-    return { post: publicPost({ uid, name, book, chapter, verses, translation, text, note, createdAt: now(), ...doc }, uid) };
+    const fields = { uid, name, book, chapter, verses, translation, text, note, ...(style ? { style } : {}), createdAt: now() };
+    const doc = await master.dataCreate(POSTS, fields);
+    return { post: publicPost({ ...fields, ...doc }, uid) };
   }
 
   async function deletePost(req, id) {
@@ -314,7 +347,62 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
     return { ok: true };
   }
 
-  /** Explain a passage with MasterAPI's AI. Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
+  const PLANS = 'bible_plans';
+  const PLAN_PAGE = 20;
+  const planSummary = (d, viewerUid) => ({
+    id: String(d.id ?? d._id),
+    title: d.title,
+    description: d.description || '',
+    dayCount: Array.isArray(d.days) ? d.days.length : 0,
+    name: d.name || 'A reader',
+    createdAt: d.createdAt,
+    mine: Boolean(viewerUid && d.uid === viewerUid),
+  });
+
+  async function listPlans(req, url) {
+    const page = Math.max(1, Math.min(50, Math.floor(Number(url.searchParams.get('page'))) || 1));
+    const viewer = await optionalUser(req);
+    const { items, pagination } = await master.dataList(PLANS, { sort: '-createdAt', limit: PLAN_PAGE, page });
+    const uid = viewer ? uidOf(viewer) : null;
+    return {
+      plans: items.filter((d) => cleanPlanDays(d.days)).map((d) => planSummary(d, uid)),
+      more: pagination ? pagination.page < pagination.pages : items.length === PLAN_PAGE,
+    };
+  }
+
+  async function getPlan(req, id) {
+    const doc = await master.dataGet(PLANS, id);
+    const days = doc && cleanPlanDays(doc.days);
+    if (!days) throw new HttpError(404, 'plan/not-found', 'That plan isn’t available any more');
+    const viewer = await optionalUser(req);
+    return { plan: { ...planSummary(doc, viewer ? uidOf(viewer) : null), days } };
+  }
+
+  async function createPlan(req, body) {
+    const user = await requireUser(req);
+    const uid = uidOf(user);
+    const title = clean(body.title, PLAN_LIMITS.title);
+    const description = clean(body.description, PLAN_LIMITS.description);
+    const days = cleanPlanDays(body.days);
+    if (!title) throw new HttpError(400, 'plan/invalid', 'Give your plan a name');
+    if (!days) throw new HttpError(400, 'plan/invalid', 'Choose what to read each day');
+    const name = await sharerName(uid, body.name);
+    if (!plansPerUser.hit(uid)) throw new HttpError(429, 'plan/too-many', 'You’ve shared a lot this hour. Try again a little later');
+    const fields = { uid, name, title, description, days, createdAt: now() };
+    const doc = await master.dataCreate(PLANS, fields);
+    return { plan: { ...planSummary({ ...fields, ...doc }, uid), days } };
+  }
+
+  async function deletePlan(req, id) {
+    const user = await requireUser(req);
+    const doc = await master.dataGet(PLANS, id);
+    if (!doc) throw new HttpError(404, 'plan/not-found', 'That plan is already gone');
+    if (doc.uid !== uidOf(user)) throw new HttpError(403, 'plan/not-yours', 'You can only remove your own plans');
+    await master.dataRemove(PLANS, id);
+    return { ok: true };
+  }
+
+  /** Explain a passage with the AI (Gemini, or MasterAPI's AI when no Gemini key is set). Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
   async function explain(req, body, res, cors) {
     // hasOwn, not truthiness: the 'question' kind has no fixed prompt of its own.
     const kind = typeof body.kind === 'string' && Object.hasOwn(AI_KINDS, body.kind) ? body.kind : null;
@@ -327,7 +415,7 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
     if (!aiPerIp.hit(clientIp(req))) throw new HttpError(429, 'ai/too-many-requests', 'You’ve asked a lot this hour. Try again a little later');
     const translation = typeof body.translation === 'string' ? body.translation.slice(0, 40) : '';
     const prompt = `${reference}${translation ? ` (${translation})` : ''}:\n"${text}"\n\n${kind === 'question' ? question : AI_KINDS[kind]}`;
-    const stream = await master.aiStream({ prompt, system: AI_SYSTEM });
+    const stream = await ai.stream({ prompt, system: AI_SYSTEM });
     res.writeHead(200, { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-store', 'X-Accel-Buffering': 'no', ...cors });
     const event = (o) => res.write(`data: ${JSON.stringify(o)}\n\n`);
     try {
@@ -366,6 +454,16 @@ export function createApi({ master, allowedOrigins = [], trustProxy = false, ipL
       }
       const postId = /^\/api\/posts\/([A-Za-z0-9_-]{1,64})$/.exec(url.pathname);
       if (postId && req.method === 'DELETE') return send(res, 200, await deletePost(req, postId[1]), cors), true;
+      if (url.pathname === '/api/plans') {
+        if (req.method === 'GET') return send(res, 200, await listPlans(req, url), cors), true;
+        if (req.method === 'POST') return send(res, 200, await createPlan(req, await readBody(req)), cors), true;
+      }
+      const planId = /^\/api\/plans\/([^/]+)$/.exec(url.pathname);
+      if (planId) {
+        if (!PLAN_ID_RE.test(planId[1])) throw new HttpError(404, 'plan/not-found', 'That plan isn’t available any more');
+        if (req.method === 'GET') return send(res, 200, await getPlan(req, planId[1]), cors), true;
+        if (req.method === 'DELETE') return send(res, 200, await deletePlan(req, planId[1]), cors), true;
+      }
       if (req.method === 'POST' && url.pathname === '/api/ai/explain') {
         await explain(req, await readBody(req), res, cors);
         return true;

@@ -35,11 +35,27 @@ export interface Profile {
   /** Highlighted verses: "JHN.3.16" -> colour. */
   highlights?: Record<string, HighlightColor>;
   highlightsUpdatedAt?: number;
+  /** Reading plans this reader follows: plan id -> progress. */
+  plans?: Record<string, PlanProgress>;
+  plansUpdatedAt?: number;
 }
 
 export type HighlightColor = 'yellow' | 'green' | 'blue' | 'pink';
 
 export interface Highlights {
   items: Record<string, HighlightColor>;
+  updatedAt: number;
+}
+
+/** How far someone is in one reading plan. Days are numbered from 1. */
+export interface PlanProgress {
+  startedAt: number;
+  /** Last time they ticked a day (or started), so the most recent plan shows first. */
+  at: number;
+  done: number[];
+}
+
+export interface PlansState {
+  items: Record<string, PlanProgress>;
   updatedAt: number;
 }

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { reconcile, reconcileHighlights } from './sync.ts';
+import { reconcile, reconcileHighlights, reconcilePlans } from './sync.ts';
 import type { Place, Prefs } from './types.ts';
 
 const prefs = (over: Partial<Prefs> = {}): Prefs => ({ textSize: 'medium', theme: 'light', name: '', translation: 'BSB', updatedAt: 0, ...over });
@@ -62,4 +62,16 @@ test('highlights: newer set wins, bad entries are dropped', () => {
   assert.equal(older.highlights, local);
   assert.equal(older.push, true);
   assert.equal(reconcileHighlights({ items: {}, updatedAt: 0 }, null).push, false);
+});
+
+test('plans: newer progress wins, bad entries are dropped and days tidied', () => {
+  const local = { items: { 'john-21': { startedAt: 10, at: 20, done: [1] } }, updatedAt: 100 };
+  const newer = reconcilePlans(local, {
+    plans: { 'mark-16': { startedAt: 5, at: 9, done: [2, 1, 2, 0, 999] }, 'bad id': { startedAt: 1, at: 1, done: [] }, x: { done: [] } } as never,
+    plansUpdatedAt: 200,
+  });
+  assert.deepEqual(newer, { plans: { items: { 'mark-16': { startedAt: 5, at: 9, done: [1, 2] } }, updatedAt: 200 }, push: false });
+  const older = reconcilePlans(local, { plans: {}, plansUpdatedAt: 50 });
+  assert.equal(older.plans, local);
+  assert.equal(older.push, true);
 });

@@ -6,6 +6,7 @@ import { deletePost, feedChanged, listPosts, onFeedChange, useCommunityAvailable
 import { formatRef } from '../lib/refs.ts';
 import { link, readPath } from '../lib/router.ts';
 import { timeAgo } from '../lib/time.ts';
+import { STYLE_BY_ID } from '../lib/verseImage.ts';
 import { useAccount } from '../state/account.tsx';
 
 /** The feed on the home page: verses readers shared and what they took from them. */
@@ -68,7 +69,8 @@ export function CommunityFeed() {
       <div className="mb-5 flex items-start gap-3 rounded-3xl bg-card p-4">
         <MessageCircleHeart size={22} className="mt-0.5 shrink-0 text-accent" />
         <p className="text-[15px] leading-relaxed text-subtle">
-          Verses other readers shared, and what they took from them. To share your own, tap a verse while reading and choose <strong className="font-semibold text-ink">Share</strong>.
+          Verses other readers shared, and what they took from them. To share your own, tap a verse while reading and choose{' '}
+          <strong className="font-semibold text-ink">Share</strong>, or share the verse of the day from the top of this page.
         </p>
       </div>
       {error && (
@@ -115,6 +117,7 @@ export function PostCard({ post, onDelete }: { post: Post; onDelete?: () => void
   const [confirm, setConfirm] = useState(false);
   const book = BOOK_BY_CODE[post.book];
   const reference = book ? formatRef(refName(post.book), post.chapter, post.verses) : post.book;
+  const look = post.style ? STYLE_BY_ID[post.style] : undefined;
   return (
     <article className="rounded-3xl bg-card p-5">
       <header className="mb-3 flex items-center gap-3">
@@ -142,9 +145,14 @@ export function PostCard({ post, onDelete }: { post: Post; onDelete?: () => void
           ))}
       </header>
       {post.note && <p className="mb-3 whitespace-pre-line text-[15px] leading-relaxed">{post.note}</p>}
-      <a href={book ? link(readPath(post.book, post.chapter, post.verses[0])) : link('/')} className="block rounded-2xl bg-page p-4 transition hover:brightness-[0.98]">
-        <p className="font-serif text-[16px] leading-relaxed">{post.text}</p>
-        <p className="mt-2 text-xs font-semibold uppercase tracking-wider text-accent">
+      <a
+        href={book ? link(readPath(post.book, post.chapter, post.verses[0])) : link('/')}
+        style={look ? { background: look.bg, color: look.ink } : undefined}
+        className={`block rounded-2xl transition hover:brightness-[0.98] ${look ? 'px-6 py-7 text-center' : 'bg-page p-4'}`}
+      >
+        <p className={`font-serif leading-relaxed ${look ? 'text-[18px]' : 'text-[16px]'}`}>{post.text}</p>
+        {look && <span className="mx-auto mt-4 block h-0.5 w-8 rounded-full" style={{ background: look.accent }} aria-hidden />}
+        <p className={`mt-2 text-xs font-semibold uppercase tracking-wider ${look ? 'mt-3' : 'text-accent'}`} style={look ? { color: look.accent } : undefined}>
           {reference} · {TRANSLATION_BY_ID[post.translation]?.abbr ?? post.translation}
         </p>
       </a>

@@ -45,7 +45,7 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
 test('health says accounts are on and whether password reset works', async () => {
-  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true });
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true, ai: true, community: true, plans: true });
 });
 
 test('sign up returns a session; the password itself is never stored by this app', async () => {
@@ -226,5 +226,76 @@ test('community: anyone reads, signed-in readers post with their first name, and
   assert.ok(!(await call('GET', '/api/posts')).body.posts.some((p) => p.id === made.body.post.id));
   for (const bad of [{ ...post, book: 'john' }, { ...post, verses: [] }, { ...post, text: '' }, { ...post, chapter: 0 }]) {
     assert.equal((await call('POST', '/api/posts', bad, { token: b.token })).status, 400, JSON.stringify(bad));
+  }
+});
+
+test('community: sharing needs a name (typed now or on the profile), and keeps the verse’s look', async () => {
+  const a = await signUp();
+  const post = { book: 'PSA', chapter: 23, verses: [1], translation: 'BSB', text: 'The LORD is my shepherd; I shall not want.', note: '' };
+  const noName = await call('POST', '/api/posts', post, { token: a.token });
+  assert.equal(noName.status, 400);
+  assert.equal(noName.body.error.code, 'share/no-name');
+  const made = await call('POST', '/api/posts', { ...post, name: '  Lerato ', style: 'night' }, { token: a.token });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  assert.equal(made.body.post.name, 'Lerato');
+  assert.equal(made.body.post.style, 'night');
+  const odd = await call('POST', '/api/posts', { ...post, name: 'Lerato', style: 'neon' }, { token: a.token });
+  assert.equal(odd.body.post.style, undefined, 'unknown looks are dropped');
+});
+
+test('plans: anyone reads shared plans; signed-in readers share their own; only they can remove them', async () => {
+  const a = await signUp();
+  const b = await signUp();
+  const plan = { title: 'Hope in the Psalms', description: 'Three psalms', name: 'Sipho', days: [[{ book: 'PSA', chapter: 23 }], [{ book: 'PSA', chapter: 46 }, { book: 'PSA', chapter: 121, from: 1, to: 4, extra: 'x' }], [{ book: 'MAT', chapter: 5, from: 3 }]] };
+  assert.equal((await call('POST', '/api/plans', plan)).status, 401);
+  const made = await call('POST', '/api/plans', plan, { token: a.token });
+  assert.equal(made.status, 200, JSON.stringify(made.body));
+  const id = made.body.plan.id;
+  assert.equal(made.body.plan.name, 'Sipho');
+  assert.equal(made.body.plan.dayCount, 3);
+  assert.deepEqual(made.body.plan.days[1][1], { book: 'PSA', chapter: 121, from: 1, to: 4 });
+  const list = await call('GET', '/api/plans');
+  const listed = list.body.plans.find((p) => p.id === id);
+  assert.ok(listed);
+  assert.equal(listed.days, undefined, 'lists carry summaries only');
+  assert.equal(listed.uid, undefined, 'user ids are not published');
+  assert.equal(listed.mine, false);
+  const one = await call('GET', `/api/plans/${id}`, null, { token: a.token });
+  assert.equal(one.body.plan.mine, true);
+  assert.equal(one.body.plan.days.length, 3);
+  assert.equal((await call('GET', '/api/plans/nope')).status, 404);
+  assert.equal((await call('GET', '/api/plans/%2e%2e')).status, 404);
+  assert.equal((await call('DELETE', `/api/plans/${id}`, null, { token: b.token })).status, 403);
+  assert.equal((await call('DELETE', `/api/plans/${id}`, null, { token: a.token })).status, 200);
+  assert.equal((await call('GET', `/api/plans/${id}`)).status, 404);
+  const bads = [
+    { ...plan, title: '' },
+    { ...plan, days: [] },
+    { ...plan, days: [[{ book: 'XYZ', chapter: 1 }]] },
+    { ...plan, days: [[{ book: 'JUD', chapter: 2 }]] },
+    { ...plan, days: [[{ book: 'JHN', chapter: 3, from: 5, to: 2 }]] },
+    { ...plan, days: [[{ book: 'toString', chapter: 1 }]] },
+    { ...plan, days: Array.from({ length: 401 }, () => [{ book: 'JHN', chapter: 1 }]) },
+  ];
+  for (const bad of bads) assert.equal((await call('POST', '/api/plans', bad, { token: b.token })).status, 400, JSON.stringify(bad).slice(0, 120));
+  const unnamed = await call('POST', '/api/plans', { ...plan, name: '' }, { token: b.token });
+  assert.equal(unnamed.body.error.code, 'share/no-name');
+});
+
+test('profile: plan progress is saved and checked', async () => {
+  const a = await signUp();
+  const plans = { 'john-21': { startedAt: 1000, at: 2000, done: [3, 1, 2, 2] } };
+  const put = await call('PUT', '/api/profile', { plans, plansUpdatedAt: 2000 }, { token: a.token });
+  assert.equal(put.status, 200, JSON.stringify(put.body));
+  assert.deepEqual(put.body.profile.plans, { 'john-21': { startedAt: 1000, at: 2000, done: [1, 2, 3] } });
+  for (const bad of [
+    { plans: [] },
+    { plans: { 'bad id!': { startedAt: 1, done: [] } } },
+    { plans: { x: { startedAt: 1, done: [0] } } },
+    { plans: { x: { startedAt: 'soon', done: [] } } },
+    { plans: { x: { startedAt: 1, done: 'all' } } },
+    { plans: Object.fromEntries(Array.from({ length: 51 }, (_, i) => [`p${i}`, { startedAt: 1, done: [] }])) },
+  ]) {
+    assert.equal((await call('PUT', '/api/profile', bad, { token: a.token })).status, 400, JSON.stringify(bad).slice(0, 80));
   }
 });

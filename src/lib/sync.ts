@@ -1,4 +1,4 @@
-import type { Highlights, HighlightColor, Place, Prefs, Profile } from './types.ts';
+import type { Highlights, HighlightColor, Place, PlanProgress, PlansState, Prefs, Profile } from './types.ts';
 
 const SIZES = ['small', 'medium', 'large'];
 const THEMES = ['light', 'dark'];
@@ -11,6 +11,37 @@ export function cleanHighlights(input: unknown): Record<string, HighlightColor> 
   if (!input || typeof input !== 'object') return out;
   for (const [k, v] of Object.entries(input)) if (REF_RE.test(k) && HIGHLIGHT_COLORS.includes(v as HighlightColor)) out[k] = v as HighlightColor;
   return out;
+}
+
+const PLAN_ID_RE = /^[A-Za-z0-9_-]{1,64}$/;
+const MAX_FOLLOWED = 50;
+
+/** Plan progress from storage or the account; bad entries are dropped. */
+export function cleanPlans(input: unknown): Record<string, PlanProgress> {
+  const out: Record<string, PlanProgress> = {};
+  if (!input || typeof input !== 'object' || Array.isArray(input)) return out;
+  for (const [id, p] of Object.entries(input).slice(0, MAX_FOLLOWED)) {
+    if (!PLAN_ID_RE.test(id) || !p || typeof p !== 'object') continue;
+    const { startedAt, at, done } = p as Partial<PlanProgress>;
+    if (!Number.isFinite(startedAt) || !Array.isArray(done)) continue;
+    out[id] = {
+      startedAt: Number(startedAt),
+      at: Number.isFinite(at) ? Number(at) : Number(startedAt),
+      done: [...new Set(done.filter((d) => Number.isInteger(d) && d >= 1 && d <= 400))].sort((a, b) => a - b),
+    };
+  }
+  return out;
+}
+
+export function profileFromPlans(p: PlansState): Profile {
+  return { plans: p.items, plansUpdatedAt: p.updatedAt };
+}
+
+/** Plans: like highlights, the newer of the device's and the account's set wins. */
+export function reconcilePlans(local: PlansState, remote: Profile | null): { plans: PlansState; push: boolean } {
+  const at = Number(remote?.plansUpdatedAt) || 0;
+  if (remote && at > local.updatedAt) return { plans: { items: cleanPlans(remote.plans), updatedAt: at }, push: false };
+  return { plans: local, push: local.updatedAt > at };
 }
 
 export function profileFromHighlights(h: Highlights): Profile {

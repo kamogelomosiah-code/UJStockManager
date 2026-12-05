@@ -50,7 +50,12 @@ export function VerseActions({ book, chapter, verses, reference, text, refs, cur
 
   return (
     <>
-      <div className="fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]" role="toolbar" aria-label="Verse actions">
+      {/* Hidden while a sheet is open, so it doesn't peek out from under it. */}
+      <div
+        className={`fixed inset-x-0 bottom-0 z-40 px-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] ${sharing || explaining ? 'invisible' : ''}`}
+        role="toolbar"
+        aria-label="Verse actions"
+      >
         <div className="sheet-panel mx-auto max-w-xl rounded-[28px] bg-card px-4 pb-3 pt-3 shadow-[0_4px_24px_rgb(0_0_0/0.18)]">
           <div className="mb-2 flex items-center gap-2">
             <p className="min-w-0 flex-1 truncate text-sm font-semibold">{reference}</p>
