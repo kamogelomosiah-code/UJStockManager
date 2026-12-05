@@ -23,8 +23,9 @@ Open the Render service → **Environment** → add these, then **Save** (Render
 | `MASTERAPI_URL` | `https://masterapi-main-h89a.onrender.com` |
 | `MASTERAPI_KEY` | your MasterAPI app key (`mk_live_…`). Keep it secret: only here, never in the code or the browser |
 | `ALLOWED_ORIGINS` | only if you also use GitHub Pages: `https://kamogelomosiah-code.github.io` (several can be separated by commas) |
-| `GEMINI_API_KEY` | your Google Gemini key, for **Explain (AI)**. Keep it secret like the MasterAPI key |
-| `GEMINI_MODEL` | optional: the Gemini model; `gemini-4-carbon` if not set |
+| `OPENROUTER_API_KEY` | your OpenRouter key (`sk-or-…`), for **Explain (AI)**. Keep it secret like the MasterAPI key |
+| `OPENROUTER_MODEL` | optional: any OpenRouter model id, e.g. `openai/gpt-4o-mini` (the default) |
+| `GEMINI_API_KEY`, `GEMINI_MODEL` | only if you'd rather use Google Gemini directly; ignored when `OPENROUTER_API_KEY` is set |
 
 When these are set, Settings shows an **Account** section, and sharing (a verse or a reading plan) asks people to create an account with their name. Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader.
 
@@ -32,8 +33,8 @@ When these are set, Settings shows an **Account** section, and sharing (a verse 
 
 With `MASTERAPI_URL` and `MASTERAPI_KEY` set, these switch on too:
 
-- **Explain (AI)** uses Gemini when `GEMINI_API_KEY` is set (Google's Interactions API, `POST /v1beta/interactions`, streamed; the key stays on the
-  server), and MasterAPI's `POST /ai/chat` otherwise. Anyone can use it, limited to 30 questions an hour per visitor.
+- **Explain (AI)** uses OpenRouter when `OPENROUTER_API_KEY` is set (its Responses API, `POST https://openrouter.ai/api/v1/responses`, streamed; the
+  key stays on the server), else Gemini when `GEMINI_API_KEY` is set, else MasterAPI's `POST /ai/chat`. Anyone can use it, limited to 30 questions an hour per visitor.
 - **Reading plans** that readers share are stored in the MasterAPI collection `bible_plans` (10 an hour each; people can remove their own). Progress on
   plans is saved in each reader's profile. The starter plans are built into the app.
 - **Community** posts are stored in the MasterAPI collection `bible_posts`. Anyone can read them; posting needs an account (10 posts an hour each), and people

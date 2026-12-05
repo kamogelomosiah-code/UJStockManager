@@ -1,6 +1,7 @@
 // Google Gemini, used for AI Explain, through the Interactions API (POST /v1beta/interactions, streamed).
 // The key stays on the server (GEMINI_API_KEY) and goes in the x-goog-api-key header; the browser never sees it.
 // Docs: https://ai.google.dev/api/interactions-api and https://ai.google.dev/gemini-api/docs/streaming
+import { sseJson } from './sse.mjs';
 
 export const DEFAULT_GEMINI_MODEL = 'gemini-4-carbon';
 
@@ -25,36 +26,12 @@ export function interactionText(interaction) {
  * Text comes in step.delta events of model_output steps; thought steps (the model thinking) are skipped.
  */
 export async function* readInteractionStream(body) {
-  const dec = new TextDecoder();
   const stepType = new Map();
-  let buf = '';
-  const handle = function* (block) {
-    const data = block
-      .split('\n')
-      .filter((l) => l.startsWith('data:'))
-      .map((l) => l.slice(5).trimStart())
-      .join('\n');
-    if (!data || data === '[DONE]') return;
-    let e;
-    try {
-      e = JSON.parse(data);
-    } catch {
-      return;
-    }
+  for await (const e of sseJson(body)) {
     if (e?.event_type === 'error' || (e?.error && !e.event_type)) throw new GeminiError(502, e.error?.message || 'Gemini stopped');
     if (e?.event_type === 'step.start') stepType.set(e.index, e.step?.type);
     if (e?.event_type === 'step.delta' && e.delta?.type === 'text' && typeof e.delta.text === 'string' && stepType.get(e.index) !== 'thought') yield e.delta.text;
-  };
-  for await (const chunk of body) {
-    buf += dec.decode(chunk, { stream: true }).replace(/\r\n/g, '\n');
-    let i;
-    while ((i = buf.indexOf('\n\n')) >= 0) {
-      const block = buf.slice(0, i);
-      buf = buf.slice(i + 2);
-      yield* handle(block);
-    }
   }
-  if (buf.trim()) yield* handle(buf);
 }
 
 export function createGemini({ apiKey, model = DEFAULT_GEMINI_MODEL, fetchImpl = fetch, base = 'https://generativelanguage.googleapis.com/v1beta' }) {

@@ -15,7 +15,7 @@
 //   GET  /api/plans/<id>            one shared plan with its days         -> { plan }
 //   POST /api/plans                 (Bearer token) { title, description, days, name } -> { plan }
 //   DELETE /api/plans/<id>          (Bearer token, own plans only)      -> { ok }
-//   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (Gemini when GEMINI_API_KEY is set)
+//   POST /api/ai/explain            { kind, reference, text, ... }      -> stream of { delta } … { done }  (OpenRouter or Gemini when their key is set)
 import { createHash } from 'node:crypto';
 import { MasterError } from './masterapi.mjs';
 import { cleanPlanDays, cleanPlanProgress, PLAN_ID_RE, PLAN_LIMITS } from './plans.mjs';
@@ -402,7 +402,7 @@ export function createApi({
     return { ok: true };
   }
 
-  /** Explain a passage with the AI (Gemini, or MasterAPI's AI when no Gemini key is set). Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
+  /** Explain a passage with the AI (OpenRouter or Gemini when a key is set, else MasterAPI's AI). Streams the answer as server-sent events: {delta}, then {done} (or {error}). */
   async function explain(req, body, res, cors) {
     // hasOwn, not truthiness: the 'question' kind has no fixed prompt of its own.
     const kind = typeof body.kind === 'string' && Object.hasOwn(AI_KINDS, body.kind) ? body.kind : null;
