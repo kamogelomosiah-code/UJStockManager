@@ -1,5 +1,5 @@
-// A stand-in for Firebase that keeps "accounts" in this browser's localStorage.
-// It exists only so the sign-in screens and sync can be tried and tested without a Firebase project.
+// A stand-in for the accounts server that keeps "accounts" in this browser's localStorage.
+// It exists only so the sign-in screens can be tried quickly without any server (npm run dev:demo).
 // It is compiled in only when the build sets VITE_CLOUD=memory (npm run dev:demo); real builds never include it.
 import type { Profile } from '../lib/types.ts';
 import type { Cloud, CloudUser } from './types.ts';
@@ -37,6 +37,7 @@ export function createMemoryCloud(): Cloud {
   const emit = () => listeners.forEach((cb) => cb(current()));
 
   return {
+    capabilities: { email: true },
     onUser(cb) {
       listeners.add(cb);
       queueMicrotask(() => cb(current()));
@@ -65,6 +66,12 @@ export function createMemoryCloud(): Cloud {
       emit();
     },
     async resetPassword() {
+      await pause();
+    },
+    async confirmReset() {
+      await pause();
+    },
+    async verifyEmail() {
       await pause();
     },
     async loadProfile(uid) {

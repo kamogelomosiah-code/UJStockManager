@@ -18,8 +18,12 @@ export function friendlyAuthError(error: unknown): string {
       return 'Too many tries. Please wait a few minutes';
     case 'auth/network-request-failed':
       return 'No connection. Check your internet and try again';
-    case 'auth/user-disabled':
-      return 'This account has been turned off';
+    case 'auth/invalid-action-code':
+      return 'This link has expired or was already used';
+    case 'email/not-configured':
+      return 'Email isn’t set up on this site yet';
+    case 'server/storage-unavailable':
+      return 'Can’t reach the saved data right now. Try again in a moment';
     default:
       return 'Something went wrong. Please try again';
   }

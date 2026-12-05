@@ -1,9 +1,9 @@
 # Builds the Bible app and publishes it to the gh-pages branch, which GitHub Pages serves.
 # Runs on every push to main (so merging a pull request updates the site) and can be run by hand.
 #
-# Optional repository variables (Settings > Secrets and variables > Actions > Variables) switch on accounts:
-# VITE_FIREBASE_API_KEY, VITE_FIREBASE_AUTH_DOMAIN, VITE_FIREBASE_PROJECT_ID, VITE_FIREBASE_APP_ID, VITE_APP_NAME.
-# They are public settings, not passwords. See docs/FIREBASE-SETUP.md.
+# Optional repository variables (Settings > Secrets and variables > Actions > Variables):
+# VITE_API_URL  the address of the Render service that runs the accounts server (see docs/ACCOUNTS-SETUP.md), VITE_APP_NAME.
+# They are public settings, not passwords.
 name: Deploy to GitHub Pages
 
 on:
@@ -23,10 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     env:
       VITE_APP_NAME: ${{ vars.VITE_APP_NAME }}
-      VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
-      VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
-      VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
-      VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

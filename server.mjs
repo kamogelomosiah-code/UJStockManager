@@ -1,76 +1,52 @@
-// Serves the built app (dist/) for hosts that run a Node web service, such as Render.
-// No dependencies: Node's own http, fs and zlib. GitHub Pages does not use this file.
-//   npm run build && npm start      ->  http://localhost:$PORT (default 3000)
-import { createReadStream, statSync } from 'node:fs';
+// Runs the site: serves dist/ and the accounts API (/api/*). This is what `npm start` runs, and what Render runs.
+// Settings (environment variables), all optional; without MASTERAPI_URL and MASTERAPI_KEY the site is just the reader, with no sign-in:
+//   MASTERAPI_URL, MASTERAPI_KEY   where accounts and saved places are stored
+//   SESSION_SECRET                 a long random string that signs sign-in tokens (set it, or everyone is signed out on each restart)
+//   APP_URL                        this site's public address, used in links in emails, e.g. https://yourapp.onrender.com
+//   ALLOWED_ORIGINS                other sites allowed to call the API, comma separated (e.g. https://kamogelomosiah-code.github.io)
+//   SMTP_URL, MAIL_FROM            email for verification and password reset (see docs/ACCOUNTS-SETUP.md)
+//   VITE_APP_NAME                  the name used in emails
+import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:http';
-import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createGzip } from 'node:zlib';
+import { createApi } from './server/api.mjs';
+import { createMailer } from './server/mail.mjs';
+import { createMasterApi } from './server/masterapi.mjs';
+import { createStatic } from './server/static.mjs';
 
+const env = process.env;
 const root = fileURLToPath(new URL('./dist/', import.meta.url));
-const port = Number(process.env.PORT) || 3000;
+const port = Number(env.PORT) || 3000;
+const serveSite = createStatic(root);
 
-const TYPES = {
-  '.html': 'text/html; charset=utf-8',
-  '.js': 'text/javascript; charset=utf-8',
-  '.css': 'text/css; charset=utf-8',
-  '.json': 'application/json; charset=utf-8',
-  '.svg': 'image/svg+xml',
-  '.png': 'image/png',
-  '.ico': 'image/x-icon',
-  '.txt': 'text/plain; charset=utf-8',
-};
-const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
-
-function fileFor(urlPath) {
-  let path;
-  try {
-    path = decodeURIComponent(urlPath.split('?')[0]);
-  } catch {
-    return null;
+let api = null;
+if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
+  let secret = env.SESSION_SECRET;
+  if (!secret) {
+    secret = randomBytes(32).toString('hex');
+    console.warn('[auth] SESSION_SECRET is not set: people will be signed out whenever the server restarts. Set it to a long random string.');
   }
-  const full = normalize(join(root, path));
-  if (full !== root.slice(0, -1) && !full.startsWith(root)) return null; // no ../ escapes
-  try {
-    const st = statSync(full);
-    if (st.isDirectory()) return fileFor(join(path, 'index.html'));
-    return { full, st };
-  } catch {
-    return null;
-  }
+  api = createApi({
+    store: createMasterApi({ url: env.MASTERAPI_URL, key: env.MASTERAPI_KEY }),
+    mailer: createMailer(env),
+    secret,
+    appUrl: env.APP_URL || '',
+    allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
+    trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',
+    appName: env.VITE_APP_NAME || 'Daily Bible',
+  });
+} else {
+  console.log('[auth] MASTERAPI_URL / MASTERAPI_KEY not set: running as a plain reader, without accounts.');
 }
 
-createServer((req, res) => {
-  if (req.method !== 'GET' && req.method !== 'HEAD') {
-    res.writeHead(405, { Allow: 'GET, HEAD' }).end();
+createServer(async (req, res) => {
+  if ((req.url || '').startsWith('/api/')) {
+    if (api && (await api(req, res))) return;
+    // No accounts here: say so plainly, so the app hides sign-in.
+    const health = req.url === '/api/health';
+    res.writeHead(health ? 200 : 503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+    res.end(JSON.stringify(health ? { ok: true, accounts: false } : { error: { code: 'accounts/off', message: 'Accounts are not set up on this site' } }));
     return;
   }
-  // Unknown paths get the app itself; it reads its place from the #/... part of the address.
-  const found = fileFor(req.url || '/') || fileFor('/index.html');
-  if (!found) {
-    res.writeHead(500, { 'Content-Type': 'text/plain' }).end('dist/ is missing: run npm run build first.');
-    return;
-  }
-  const ext = extname(found.full);
-  const headers = {
-    'Content-Type': TYPES[ext] || 'application/octet-stream',
-    // Built JS/CSS have hashed names and never change; Bible text changes rarely; the page itself always revalidates.
-    'Cache-Control': found.full.includes(`${sep}assets${sep}`)
-      ? 'public, max-age=31536000, immutable'
-      : ext === '.json'
-        ? 'public, max-age=86400'
-        : 'no-cache',
-    'Last-Modified': found.st.mtime.toUTCString(),
-    Vary: 'Accept-Encoding',
-  };
-  const gzip = COMPRESS.has(ext) && /\bgzip\b/.test(req.headers['accept-encoding'] || '');
-  if (gzip) headers['Content-Encoding'] = 'gzip';
-  else headers['Content-Length'] = found.st.size;
-  res.writeHead(200, headers);
-  if (req.method === 'HEAD') {
-    res.end();
-    return;
-  }
-  const stream = createReadStream(found.full);
-  (gzip ? stream.pipe(createGzip()) : stream).pipe(res);
-}).listen(port, () => console.log(`Bible Online on http://localhost:${port}`));
+  serveSite(req, res);
+}).listen(port, () => console.log(`Listening on http://localhost:${port}`));

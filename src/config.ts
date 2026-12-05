@@ -4,13 +4,8 @@ export const APP_NAME: string = import.meta.env.VITE_APP_NAME || 'Daily Bible';
 /** The translation the reader uses. All translations in public/bibles are public domain. */
 export const DEFAULT_TRANSLATION = 'BSB';
 
-/** Firebase web-app settings (from the Firebase console). They identify the project and are safe to publish. */
-export const firebaseConfig = {
-  apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,
-  authDomain: import.meta.env.VITE_FIREBASE_AUTH_DOMAIN as string | undefined,
-  projectId: import.meta.env.VITE_FIREBASE_PROJECT_ID as string | undefined,
-  appId: import.meta.env.VITE_FIREBASE_APP_ID as string | undefined,
-};
-
-/** Accounts are on when Firebase is configured; otherwise the app works without sign-in. */
-export const accountsConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId) || import.meta.env.VITE_CLOUD === 'memory';
+/**
+ * Where the accounts API lives. Empty means "the same site" (when the app is served by `npm start`, e.g. on Render).
+ * Set VITE_API_URL when the app is hosted somewhere else, such as GitHub Pages, to the address of the Render service.
+ */
+export const API_URL: string = ((import.meta.env.VITE_API_URL as string | undefined) || '').replace(/\/$/, '');

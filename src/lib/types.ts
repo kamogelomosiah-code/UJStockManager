@@ -17,7 +17,7 @@ export interface Place {
   updatedAt: number;
 }
 
-/** One record per user in Firestore, at users/{uid}. Every field is optional because a new account has none. */
+/** One saved record per user in MasterAPI (bible-profile-<uid>). Every field is optional because a new account has none. */
 export interface Profile {
   name?: string;
   lastBook?: string;

@@ -31,6 +31,9 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
     </div>
   );
 
+  if (!account.ready) {
+    return shell(<p className="text-center text-subtle">Connecting… this can take a few seconds the first time.</p>);
+  }
   if (!account.available) {
     return shell(
       <div className="space-y-4 text-center">
@@ -126,7 +129,7 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
       </PrimaryButton>
 
       <div className="flex flex-col items-center gap-3 text-sm">
-        {!creating && (
+        {!creating && account.cloud?.capabilities.email && (
           <button type="button" onClick={forgot} disabled={busy} className="font-medium text-accent underline-offset-2 hover:underline">
             Forgot password?
           </button>

@@ -13,6 +13,12 @@ test('pages', () => {
   assert.deepEqual(parseRoute('#/nonsense'), { name: 'home' });
 });
 
+test('links in emails carry a token', () => {
+  assert.deepEqual(parseRoute('#/reset?token=abc.def'), { name: 'reset', token: 'abc.def' });
+  assert.deepEqual(parseRoute('#/verify?token=xyz'), { name: 'verify', token: 'xyz' });
+  assert.deepEqual(parseRoute('#/reset'), { name: 'reset', token: '' });
+});
+
 test('reader links', () => {
   assert.deepEqual(parseRoute('#/read/JHN/3/16'), { name: 'read', book: 'JHN', chapter: 3, verse: 16 });
   assert.deepEqual(parseRoute('#/read/PSA/23'), { name: 'read', book: 'PSA', chapter: 23, verse: undefined });

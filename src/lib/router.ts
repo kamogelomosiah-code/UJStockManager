@@ -6,6 +6,8 @@ export type Route =
   | { name: 'home' }
   | { name: 'signin' }
   | { name: 'signup' }
+  | { name: 'reset'; token: string }
+  | { name: 'verify'; token: string }
   | { name: 'books'; book?: string }
   | { name: 'read'; book: string; chapter: number; verse?: number }
   | { name: 'settings' };
@@ -14,12 +16,14 @@ const HOME: Route = { name: 'home' };
 
 /** Pages live after the # (e.g. #/read/JHN/3/16), so the site works on any static host with no server rules. */
 export function parseRoute(hash: string): Route {
-  const parts = hash.replace(/^#\/?/, '').split('?')[0].split('/').filter(Boolean);
+  const [path, query = ''] = hash.replace(/^#\/?/, '').split('?');
+  const parts = path.split('/').filter(Boolean);
   const [a, b, c, d] = parts;
   if (!a) return HOME;
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };
+  if (a === 'reset' || a === 'verify') return { name: a, token: new URLSearchParams(query).get('token') ?? '' };
   if (a === 'books') return { name: 'books', book: BOOK_BY_CODE[b?.toUpperCase()] ? b.toUpperCase() : undefined };
   // Links from the first version looked like #/KJV/JHN/3/16; open them in the reader.
   const read = a === 'read' ? [b, c, d] : TRANSLATION_BY_ID[a] ? [b, c, d] : null;

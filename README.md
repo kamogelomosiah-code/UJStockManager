@@ -12,7 +12,7 @@ The old **Stock & Sell** shop app is kept, unchanged, in [`archive/stock-app/`](
 | **Home** | Greeting by time of day and first name, the verse of the day (one of 365, picked by day of the year) over a calm picture that changes daily, **Continue reading** and **Open Bible** |
 | **Bible reader** | Old / New Testament book list, chapter grid, the full chapter with small verse numbers, Previous / Next (carries on across books), tap the title to go back to the books |
 | **Save my place** | Remembers book, chapter and the verse at the top of the screen. Saved on the device at once (works offline and without an account); synced to the account at most every 4 seconds when signed in |
-| **Accounts** | Sign up, sign in, sign out and "Forgot password?" with email and password (Firebase Authentication, verification email on sign-up). Optional: reading never needs one |
+| **Accounts** | Sign up, sign in, sign out and "Forgot password?" with email and password (stored in MasterAPI through this site's server; verification email on sign-up when email is set up). Optional: reading never needs one |
 | **Settings** | Text size (small / medium / large), light or dark, first name. Synced when signed in |
 
 Not in version 1 (the spec's "later" list): bookmarks, highlights, search, reading plans, more translations in the app, reminders, sharing as an image. AI features come after that.
@@ -24,7 +24,8 @@ Needs Node.js 20 or newer.
 ```bash
 npm install
 npm run dev          # http://localhost:3000
-npm run dev:demo     # same, with pretend accounts kept in the browser, to try sign-in without Firebase
+npm run dev:local    # everything on your computer: pretend MasterAPI + accounts server + website, emails printed in the terminal
+npm run dev:demo     # website only, with pretend accounts kept in the browser
 npm test             # unit tests
 npm run build        # static site in dist/
 npm start            # serves dist/ on $PORT (what Render runs)
@@ -32,18 +33,17 @@ npm start            # serves dist/ on $PORT (what Render runs)
 
 ## Turning on real accounts
 
-Without settings, the app works with no sign-in screens needed. To switch on sign up, sign in and syncing across devices, follow
-**[docs/FIREBASE-SETUP.md](docs/FIREBASE-SETUP.md)** (create a free Firebase project, publish [`firestore.rules`](firestore.rules), and set four
-`VITE_FIREBASE_*` variables on GitHub and Render).
+Without settings the site is a plain reader. Accounts need the small server in `server.mjs`, which keeps the MasterAPI key private and stores accounts
+and saved places in MasterAPI. Follow **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**: set `MASTERAPI_URL`, `MASTERAPI_KEY`, `SESSION_SECRET` and
+`APP_URL` on Render, and add `SMTP_URL` / `MAIL_FROM` if you want verification and reset-password emails.
 
 ## Hosting
 
 The site is static files, so any host works. This repository is set up for:
 
 - **GitHub Pages:** `.github/workflows/deploy.yml` builds and publishes to the `gh-pages` branch on every push to `main`
-  (https://kamogelomosiah-code.github.io/UJStockManager/).
-- **Render (web service):** build `npm install && npm run build`, start `npm start`. `server.mjs` is a small dependency-free server for `dist/`.
-- **Firebase Hosting:** `firebase.json` is ready: `npm run build && firebase deploy`.
+  (https://kamogelomosiah-code.github.io/UJStockManager/). It has no server, so set the `VITE_API_URL` variable to your Render address if you want accounts there.
+- **Render (web service):** build `npm install && npm run build`, start `npm start`. `server.mjs` serves `dist/` and the accounts API.
 
 All pages use `#/…` addresses (for example `#/read/JHN/3/16`), so no server rules are needed anywhere.
 
@@ -66,10 +66,10 @@ Popular modern translations (NIV, ESV, NLT, NKJV) and most South African languag
 ```
 src/
   App.tsx, main.tsx          page chrome, theme, which screen is showing
-  config.ts                  app name, translation, Firebase settings (from VITE_* variables)
+  config.ts                  app name, translation, accounts API address (from VITE_* variables)
   screens/                   Home, Books (list + chapter grid), Reader, Settings, Auth
   state/account.tsx          signed-in user; starts syncing while signed in
-  cloud/                     account service: firebase.ts (real), memory.ts (demo only), errors.ts
+  cloud/                     api.ts (talks to the accounts server), memory.ts (demo only), errors.ts
   lib/
     bible.ts                 loads Bible text; getPassage() is the one way to read it
     place.ts, prefs.ts       saved place and settings (localStorage)
@@ -79,7 +79,7 @@ src/
   data/                      books, translations, verse of the day, backgrounds
 public/bibles/               Bible text, one JSON file per book per translation
 public/backgrounds/          daily pictures
-firestore.rules, firebase.json
+server.mjs, server/            site + accounts API (MasterAPI storage, passwords, tokens, email)
 archive/stock-app/           the previous project
 ```
 
