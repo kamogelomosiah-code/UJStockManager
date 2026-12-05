@@ -1,0 +1,36 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseRoute, readPath } from './router.ts';
+
+test('pages', () => {
+  assert.deepEqual(parseRoute(''), { name: 'home' });
+  assert.deepEqual(parseRoute('#/'), { name: 'home' });
+  assert.deepEqual(parseRoute('#/signin'), { name: 'signin' });
+  assert.deepEqual(parseRoute('#/signup'), { name: 'signup' });
+  assert.deepEqual(parseRoute('#/settings'), { name: 'settings' });
+  assert.deepEqual(parseRoute('#/books'), { name: 'books', book: undefined });
+  assert.deepEqual(parseRoute('#/books/jhn'), { name: 'books', book: 'JHN' });
+  assert.deepEqual(parseRoute('#/nonsense'), { name: 'home' });
+});
+
+test('links in emails carry a token', () => {
+  assert.deepEqual(parseRoute('#/reset?email=a%40b.co'), { name: 'reset', email: 'a@b.co' });
+  assert.deepEqual(parseRoute('#/reset'), { name: 'reset', email: '' });
+});
+
+test('reader links', () => {
+  assert.deepEqual(parseRoute('#/read/JHN/3/16'), { name: 'read', book: 'JHN', chapter: 3, verse: 16 });
+  assert.deepEqual(parseRoute('#/read/PSA/23'), { name: 'read', book: 'PSA', chapter: 23, verse: undefined });
+  assert.deepEqual(parseRoute('#/read/XYZ/1'), { name: 'home' });
+  assert.deepEqual(parseRoute('#/read/JHN/0/-4'), { name: 'read', book: 'JHN', chapter: 1, verse: undefined });
+});
+
+test('links from the first version still open', () => {
+  assert.deepEqual(parseRoute('#/KJV/ROM/8/28'), { name: 'read', book: 'ROM', chapter: 8, verse: 28 });
+});
+
+test('readPath leaves out verse 1', () => {
+  assert.equal(readPath('JHN', 3, 16), '/read/JHN/3/16');
+  assert.equal(readPath('JHN', 3, 1), '/read/JHN/3');
+  assert.equal(readPath('JHN', 3), '/read/JHN/3');
+});

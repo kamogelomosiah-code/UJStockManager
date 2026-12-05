@@ -1,5 +1,9 @@
 # Builds the Bible app and publishes it to the gh-pages branch, which GitHub Pages serves.
 # Runs on every push to main (so merging a pull request updates the site) and can be run by hand.
+#
+# Optional repository variables (Settings > Secrets and variables > Actions > Variables):
+# VITE_API_URL  the address of the Render service that runs the accounts server (see docs/ACCOUNTS-SETUP.md), VITE_APP_NAME.
+# They are public settings, not passwords.
 name: Deploy to GitHub Pages
 
 on:
@@ -17,6 +21,9 @@ concurrency:
 jobs:
   deploy:
     runs-on: ubuntu-latest
+    env:
+      VITE_APP_NAME: ${{ vars.VITE_APP_NAME }}
+      VITE_API_URL: ${{ vars.VITE_API_URL }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,4 +37,4 @@ jobs:
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
-          commit_message: 'Deploy Bible Online'
+          commit_message: 'Deploy'

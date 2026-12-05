@@ -1,0 +1,21 @@
+// Everything that depends on the date: greeting, verse of the day, picture of the day.
+
+/** 1 for 1 January ... 365 (366 in a leap year), in the user's own time zone. */
+export function dayOfYear(date: Date): number {
+  const start = Date.UTC(date.getFullYear(), 0, 0);
+  const today = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate());
+  return Math.round((today - start) / 86_400_000);
+}
+
+/** Morning before 12:00, afternoon before 18:00, evening after. */
+export function greeting(date: Date, name: string): string {
+  const h = date.getHours();
+  const word = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+  const first = name.trim();
+  return first ? `${word}, ${first}` : word;
+}
+
+/** Same item for everyone on the same day. The 366th day of a leap year repeats the first item. */
+export function pickForDay<T>(items: T[], date: Date): T {
+  return items[(dayOfYear(date) - 1) % items.length];
+}
