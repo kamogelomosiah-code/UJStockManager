@@ -3,12 +3,15 @@
 //   MASTERAPI_URL, MASTERAPI_KEY   your MasterAPI: it signs people up and in and stores their saved place and settings
 //   ALLOWED_ORIGINS                other sites allowed to call the API, comma separated (e.g. https://kamogelomosiah-code.github.io)
 //   MASTERAPI_RESET_PATH           only if MasterAPI has a "set new password" call; turns on "Forgot password?" (see docs/ACCOUNTS-SETUP.md)
-//   GEMINI_API_KEY                 Google Gemini key for AI Explain, via the Interactions API (without it, MasterAPI's own AI answers)
-//   GEMINI_MODEL                   optional Gemini model name; defaults to gemini-4-carbon (see server/gemini.mjs)
+//   OPENROUTER_API_KEY             OpenRouter key for AI Explain (Responses API). This is the AI the app uses when it is set
+//   OPENROUTER_MODEL               optional OpenRouter model id; defaults to openai/gpt-4o-mini (see server/openrouter.mjs)
+//   GEMINI_API_KEY, GEMINI_MODEL   Google Gemini instead, used only when OPENROUTER_API_KEY is not set
+//   (with neither key, AI Explain uses MasterAPI's own AI)
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { createApi } from './server/api.mjs';
 import { createGemini } from './server/gemini.mjs';
+import { createOpenRouter } from './server/openrouter.mjs';
 import { createMasterApi } from './server/masterapi.mjs';
 import { createStatic } from './server/static.mjs';
 
@@ -20,11 +23,21 @@ const serveSite = createStatic(root);
 let api = null;
 if (env.MASTERAPI_URL && env.MASTERAPI_KEY) {
   const master = createMasterApi({ url: env.MASTERAPI_URL, key: env.MASTERAPI_KEY, resetPath: env.MASTERAPI_RESET_PATH || '' });
-  const gemini = env.GEMINI_API_KEY ? createGemini({ apiKey: env.GEMINI_API_KEY, ...(env.GEMINI_MODEL ? { model: env.GEMINI_MODEL } : {}) }) : null;
-  console.log(gemini ? `[ai] AI Explain uses Gemini (${gemini.model}).` : '[ai] GEMINI_API_KEY not set: AI Explain uses MasterAPI’s AI.');
+  // The AI behind Explain: OpenRouter if its key is set, else Gemini, else MasterAPI's own.
+  const ai = env.OPENROUTER_API_KEY
+    ? createOpenRouter({
+        apiKey: env.OPENROUTER_API_KEY,
+        ...(env.OPENROUTER_MODEL ? { model: env.OPENROUTER_MODEL } : {}),
+        siteUrl: env.SITE_URL || '',
+        appName: env.VITE_APP_NAME || 'Daily Bible',
+      })
+    : env.GEMINI_API_KEY
+      ? createGemini({ apiKey: env.GEMINI_API_KEY, ...(env.GEMINI_MODEL ? { model: env.GEMINI_MODEL } : {}) })
+      : null;
+  console.log(ai ? `[ai] AI Explain uses ${ai.name} (${ai.model}).` : '[ai] No OPENROUTER_API_KEY or GEMINI_API_KEY: AI Explain uses MasterAPI’s AI.');
   api = createApi({
     master,
-    ...(gemini ? { ai: gemini } : {}),
+    ...(ai ? { ai } : {}),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean),
     trustProxy: Boolean(env.RENDER) || env.TRUST_PROXY === '1',
   });
