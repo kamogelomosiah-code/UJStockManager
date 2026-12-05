@@ -58,6 +58,7 @@ Popular modern translations (NIV, ESV, NLT, NKJV) and most South African languag
 
 - The **365 verses of the day** are chosen in `scripts/build_verse_of_day.py` (edit the lists, run it, it writes `src/data/verseOfDay.ts` from the bundled BSB text and skips anything that is not in it).
 - The **24 daily pictures** in `public/backgrounds/` are calm landscapes drawn by `scripts/build_backgrounds.py` (sky, hills, fields, water, mountains; dawn to dusk). To use photos instead, add the files and list them in `src/data/backgrounds.ts`.
+- The **site map** (`public/sitemap.xml`, `public/robots.txt`, and the full page list in `docs/SITEMAP.md`) is written by `node scripts/build-sitemap.mjs`; run it again after changing books, pages or translations.
 
 ## How the code is laid out
 

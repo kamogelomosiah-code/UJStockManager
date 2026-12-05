@@ -12,8 +12,9 @@ const TYPES = {
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
+  '.xml': 'application/xml; charset=utf-8',
 };
-const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt']);
+const COMPRESS = new Set(['.html', '.js', '.css', '.json', '.svg', '.txt', '.xml']);
 
 /** Serves the built site from `root` (a folder path ending in a separator), with gzip, caching and a fallback to index.html. */
 export function createStatic(root) {
