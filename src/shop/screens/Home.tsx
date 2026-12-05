@@ -44,7 +44,7 @@ export default function Home({ go, onOpen, onAdd }: { go: (tab: 'sell' | 'stock'
       <div className="grid grid-cols-3 gap-2">
         <Button variant="tonal" className="h-auto flex-col py-3" onClick={() => go('sell')}><ShoppingCart className="h-5 w-5" />New sale</Button>
         <Button variant="tonal" className="h-auto flex-col py-3" onClick={() => go('stock')}><PackagePlus className="h-5 w-5" />Receive</Button>
-        <Button variant="tonal" className="h-auto flex-col py-3" onClick={onAdd}><Plus className="h-5 w-5" />Product</Button>
+        <Button variant="tonal" className="h-auto flex-col py-3" onClick={onAdd} data-testid="home-add-stock"><Plus className="h-5 w-5" />Add stock</Button>
       </div>
 
       <section className="rounded-3xl bg-white p-4 shadow-sm">

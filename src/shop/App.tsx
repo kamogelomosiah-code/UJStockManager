@@ -10,6 +10,7 @@ import Sales from './screens/Sales';
 import More, { type MorePage } from './screens/More';
 import { ProductForm, ProductSheet } from './screens/Product';
 import Scanner from './Scanner';
+import AddStock from './screens/AddStock';
 
 type Tab = 'home' | 'sell' | 'stock' | 'sales' | 'more';
 const TABS: Array<{ id: Tab; label: string; icon: typeof HomeIcon }> = [
@@ -65,6 +66,7 @@ function Shell({ user, onSignOut }: { user: LoginUser; onSignOut: () => void }) 
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ barcode?: string } | null>(null);
   const [scan, setScan] = useState(false);
+  const [addStock, setAddStock] = useState<{ barcode?: string } | null>(null);
   useEffect(() => { setActor(name); }, [name]);
   useEffect(() => startSync(), []);
   useEffect(() => { try { sessionStorage.setItem('tab', tab); } catch { /* ignore */ } window.scrollTo(0, 0); }, [tab]);
@@ -73,7 +75,7 @@ function Shell({ user, onSignOut }: { user: LoginUser; onSignOut: () => void }) 
     setScan(false);
     const p = derive().products.find((x) => x.barcode === code || x.sku?.toLowerCase() === code.toLowerCase());
     if (p) setOpenId(p.id);
-    else if (isOwner) { toast(`New barcode ${code}: add the product`); setAdding({ barcode: code }); }
+    else if (isOwner) setAddStock({ barcode: code });
     else toast(`No product with barcode ${code}`);
   }, [isOwner, toast]);
   const syncText = { local: 'Saved on this device', waiting: 'Waiting to share', syncing: 'Sharing…', synced: 'Shared with your devices' }[sync];
@@ -90,9 +92,9 @@ function Shell({ user, onSignOut }: { user: LoginUser; onSignOut: () => void }) 
       </header>
 
       <main className="mx-auto max-w-6xl px-4 pt-3">
-        {tab === 'home' && <Home go={(t) => (t === 'reorder' ? (setTab('more'), setMorePage('reorder')) : go(t))} onOpen={setOpenId} onAdd={() => setAdding({})} />}
-        {tab === 'sell' && <Sell onAddProduct={(barcode) => (isOwner ? setAdding({ barcode }) : toast('Ask the owner to add this product'))} />}
-        {tab === 'stock' && <Stock onOpen={setOpenId} onAdd={() => setAdding({})} isOwner={isOwner} />}
+        {tab === 'home' && <Home go={(t) => (t === 'reorder' ? (setTab('more'), setMorePage('reorder')) : go(t))} onOpen={setOpenId} onAdd={() => setAddStock({})} />}
+        {tab === 'sell' && <Sell onAddProduct={(barcode) => (isOwner ? setAddStock({ barcode }) : toast('Ask the owner to add this product'))} />}
+        {tab === 'stock' && <Stock onOpen={setOpenId} onAdd={() => setAddStock({})} isOwner={isOwner} />}
         {tab === 'sales' && <Sales isOwner={isOwner} />}
         {tab === 'more' && <More page={morePage} setPage={setMorePage} isOwner={isOwner} userName={name} onSignOut={onSignOut} onOpen={setOpenId} />}
       </main>
@@ -116,6 +118,7 @@ function Shell({ user, onSignOut }: { user: LoginUser; onSignOut: () => void }) 
       </nav>
 
       <ProductSheet id={openId} onClose={() => setOpenId(null)} isOwner={isOwner} />
+      <AddStock open={!!addStock} startBarcode={addStock?.barcode} onClose={() => setAddStock(null)} isOwner={isOwner} onTypeIn={() => { setAddStock(null); setAdding({}); }} />
       {adding && <ProductForm barcode={adding.barcode} onClose={() => setAdding(null)} />}
       <Scanner open={scan} onClose={() => setScan(false)} onCode={onCode} title="Find a product" />
     </div>

@@ -72,7 +72,7 @@ export default function Stock({ onOpen, onAdd, isOwner, initialStatus = 'all' }:
         })}
         {!rows.length && <li className="p-8 text-center text-sm text-outline">Nothing matches.</li>}
       </ul>
-      {isOwner && <button type="button" onClick={onAdd} className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-primary px-5 font-semibold text-white shadow-xl md:bottom-6" data-testid="add-product"><Plus className="h-5 w-5" /> Product</button>}
+      <button type="button" onClick={onAdd} className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-primary px-5 font-semibold text-white shadow-xl md:bottom-6" data-testid="add-product"><Plus className="h-5 w-5" /> Add stock</button>
     </div>
   );
 }

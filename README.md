@@ -9,6 +9,7 @@ cafeteria, pharmacy counter. React + Vite on the front end, Express on the serve
 | | |
 | --- | --- |
 | **Sell** | Product tiles with stock left, search, category chips, barcode (camera, USB/Bluetooth scanner or typed), cart with quantity steppers and discount, tax (none / included / added), Cash with change, Card, Mobile money, receipt to share or print |
+| **Add stock** | One button from Home or Stock. **Scan a barcode**: a product you already have just asks how many came in; a new one is filled in from public product lists (Open Food Facts and its sister sites, then UPCitemdb). **Take a photo**: the barcode in the photo is read if there is one, and AI (Gemini) suggests the name, size, category, a typical price and an emoji, or spots that it's a product you already stock. Check, type the quantity and save; it's ready for the next item |
 | **Stock** | Every product with its total and **where it is** (shop floor, storeroom, fridge, van…), filters for low / out, sort, value at cost. Per product: receive a delivery, count a shelf, move between places, write off, full history |
 | **Home** | Today's takings, sales, items and profit vs last week, a 7-day chart, what needs attention, best sellers, stock value |
 | **Sales** | History by day, receipts, void with reason (stock goes back), CSV export |
@@ -17,7 +18,8 @@ cafeteria, pharmacy counter. React + Vite on the front end, Express on the serve
 | **Offline and shared** | Saved on the device first. With MasterAPI connected, every phone shares one shop; records are **merged**, and stock is the sum of movements, so two phones selling at once both count |
 
 The old cafeteria data is converted automatically the first time (each item becomes a product with its stock at its old location).
-**Not verified:** the camera barcode reader on a real phone (needs Chrome/Edge on Android or Samsung Internet; other browsers can type the code), MasterAPI on Render.
+The camera barcode reader uses the phone's own reader where there is one (Chrome on Android) and a bundled reader everywhere else (iPhone Safari, Firefox), so scanning works on any phone with a camera.
+**Not verified:** scanning with a real phone camera (tested with photos of barcodes in a desktop browser), the live product databases and Gemini photo recognition (tested with stand-in answers), MasterAPI on Render.
 
 ## Run locally
 
@@ -38,7 +40,8 @@ With nothing set, development uses the demo passcodes **admin123** (Owner) and *
 | `OWNER_PASSCODE`, `ADMIN_PASSCODE` | The sign-in passcodes. **Required in production.** |
 | `SESSION_SECRET` | Signs sessions; set a long random value |
 | `MASTERAPI_URL`, `MASTERAPI_KEY` | Shared stock and AI through MasterAPI (optional) |
-| `GEMINI_API_KEY` | Fallback AI if MasterAPI cannot answer (optional) |
+| `GEMINI_API_KEY` | Recognises products from photos in **Add stock**, and is the fallback AI if MasterAPI cannot answer (optional; get one at https://aistudio.google.com/apikey) |
+| `GEMINI_VISION_MODEL` | Pins the model for photo recognition (optional; default `gemini-flash-latest`) |
 
 Other scripts: `npm run lint` (type check), `npm run build`, `npm start` (runs the built server).
 
@@ -48,5 +51,7 @@ Other scripts: `npm run lint` (type check), `npm run build`, `npm start` (runs t
 src/components/   screens (Dashboard, InventoryList, Scanner, Orders, StockHistory, CopilotView, …)
 src/inventoryEngine.ts   stock logic and browser storage
 server.ts         Express server: sign-in (/api/login), shared stock (/api/state) and AI (/api/gemini/*). The keys stay here
+server/addStock.ts   barcode lookup (/api/lookup/barcode/:code) and photo recognition (/api/ai/identify)
+src/shop/screens/AddStock.tsx   the Add stock screen; src/shop/barcode.ts   the barcode reader
 src/lib/cloudSync.ts   keeps the stock the same on every device
 ```

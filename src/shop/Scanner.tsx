@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import { Sheet, Input, Button } from './ui';
+import { getDetector } from './barcode';
 
 /**
- * Reads a barcode with the phone camera (browsers with the BarcodeDetector API: Chrome and Edge on
- * Android, Samsung Internet). Elsewhere, or if the camera is refused, the code can be typed; a USB or
- * Bluetooth scanner also "types" the code and presses Enter.
+ * Reads a barcode with the phone camera: the browser's own reader where there is one (Chrome on
+ * Android), otherwise the bundled reader (iPhone Safari, Firefox…). If the camera is refused, the
+ * code can be typed; a USB or Bluetooth scanner also "types" the code and presses Enter.
  */
 export default function Scanner({ open, onClose, onCode, title = 'Scan a barcode' }: { open: boolean; onClose: () => void; onCode: (code: string) => void; title?: string }) {
   const video = useRef<HTMLVideoElement>(null);
@@ -15,25 +16,26 @@ export default function Scanner({ open, onClose, onCode, title = 'Scan a barcode
     if (!open) return;
     setProblem('');
     setTyped('');
-    const Detector = (window as any).BarcodeDetector;
-    if (!Detector || !navigator.mediaDevices?.getUserMedia) { setProblem("This browser can't read barcodes with the camera. Type the code instead."); return; }
+    if (!navigator.mediaDevices?.getUserMedia) { setProblem("This browser can't open the camera here. Type the code instead."); return; }
     let stream: MediaStream | null = null;
     let stop = false;
     (async () => {
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-        if (stop) return;
+        if (stop) { stream.getTracks().forEach((t) => t.stop()); return; }
         const v = video.current!;
         v.srcObject = stream;
         await v.play();
-        const detector = new Detector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128', 'code_39', 'qr_code', 'itf'] });
+        const detector = await getDetector().catch(() => null);
+        if (stop) return;
+        if (!detector) { setProblem("The barcode reader couldn't start on this phone. Type the code instead."); return; }
         const tick = async () => {
           if (stop) return;
           try {
             const codes = await detector.detect(v);
             if (codes[0]?.rawValue) { navigator.vibrate?.(60); onCode(codes[0].rawValue); return; }
           } catch { /* keep trying */ }
-          setTimeout(tick, 180);
+          setTimeout(tick, 200);
         };
         tick();
       } catch {

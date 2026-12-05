@@ -5,6 +5,7 @@ import { createServer as createViteServer } from "vite";
 import { GoogleGenAI } from "@google/genai";
 import dotenv from "dotenv";
 import crypto from "crypto";
+import { identifyPhoto, lookupBarcode, parseImage, validBarcode, visionReady } from "./server/addStock";
 
 dotenv.config();
 
@@ -410,6 +411,57 @@ app.post("/api/gemini/ask", requireAuth, async (req, res) => {
 
   // 3. Built-in analysis
   res.json(generateLocalSmartAnalysis(question, items, movements));
+});
+
+// ---------------------------------------------------------------------------------------------
+// Quick "Add stock": barcode lookup in public product databases, and photo recognition.
+// ---------------------------------------------------------------------------------------------
+// A few photos a minute per person is plenty for adding stock, and keeps the AI bill small.
+const photoUse = new Map<string, number[]>();
+function photoAllowed(key: string) {
+  const now = Date.now();
+  const recent = (photoUse.get(key) || []).filter((t) => now - t < 60_000);
+  if (recent.length >= 12) return false;
+  recent.push(now);
+  if (photoUse.size > 2000) photoUse.clear();
+  photoUse.set(key, recent);
+  return true;
+}
+
+app.get("/api/lookup/barcode/:code", requireAuth, async (req, res) => {
+  const code = String(req.params.code || "").trim();
+  if (!validBarcode(code)) return res.status(400).json({ error: "That doesn't look like a barcode." });
+  try {
+    return res.json(await lookupBarcode(code));
+  } catch {
+    return res.json({ found: false, code });
+  }
+});
+
+app.get("/api/ai/identify", requireAuth, (_req, res) => {
+  res.json({ ready: visionReady() });
+});
+
+app.post("/api/ai/identify", requireAuth, async (req, res) => {
+  if (!visionReady()) {
+    return res.status(503).json({ error: "Photo recognition isn't switched on yet. The owner can add a GEMINI_API_KEY on the server.", ready: false });
+  }
+  const img = parseImage(req.body?.image);
+  if (!img) return res.status(400).json({ error: "Send one photo (JPEG, PNG or WebP, under 4 MB)." });
+  if (!photoAllowed(req.ip || "unknown")) return res.status(429).json({ error: "That's a lot of photos at once. Wait a minute and try again." });
+  const strings = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const products = Array.isArray(req.body?.products)
+    ? req.body.products.filter((p: any) => p && typeof p.id === "string" && typeof p.name === "string").map((p: any) => ({ id: p.id, name: p.name }))
+    : [];
+  const input = { image: "", categories: strings(req.body?.categories), products, currency: typeof req.body?.currency === "string" ? req.body.currency : "ZAR" };
+  try {
+    const guess = await identifyPhoto(input, img);
+    if (!guess) return res.status(422).json({ error: "Couldn't tell what that is. Try again closer, with the label facing the camera." });
+    return res.json(guess);
+  } catch (err: any) {
+    console.warn("[AI] Photo recognition failed:", err?.message || err);
+    return res.status(502).json({ error: "The AI couldn't look at the photo just now. Try again, or type the details." });
+  }
 });
 
 async function startServer() {
