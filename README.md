@@ -13,12 +13,15 @@ cafeteria, pharmacy counter. React + Vite on the front end, Express on the serve
 | **Stock** | Every product with its total and **where it is** (shop floor, storeroom, fridge, van…), filters for low / out, sort, value at cost. Per product: receive a delivery, count a shelf, move between places, write off, full history |
 | **Home** | Today's takings, sales, items and profit vs last week, a 7-day chart, what needs attention, best sellers, stock value |
 | **Sales** | History by day, receipts, void with reason (stock goes back), CSV export |
-| **More** | Reorder list (share as a shopping list), places, categories, shop name, currency, tax, receipt note, backup and import, stock CSV |
-| **Roles** | Owner (`ADMIN_PASSCODE`): everything. Staff (`OWNER_PASSCODE`, kept for older setups): sell, look up, receive, count, move |
+| **More** | Reorder list (share as a shopping list), **count stock** (type what's on a shelf, review the differences, save with a reason), **stock history** (every change: what, when, why, who; filter and CSV), places, categories, **import products from CSV** (preview with errors before anything changes) and export, backup |
+| **Your business** (Owner) | **Logo, name and brand colour**: the logo shows on sign-in, the top bar, receipts, the browser tab and the home-screen icon; the colour paints the whole app (darkened automatically if too light for white text). **Receipts and VAT**: currency, VAT included/added and rate, VAT number (receipts then say TAX INVOICE), address, phone, email, company reg. number, receipt note |
+| **Roles** | Owner (`ADMIN_PASSCODE`): everything. The shop's tablet signs in with the Staff passcode (`OWNER_PASSCODE`, name kept for older setups); if the owner has added staff, each person then picks their name and types a PIN, and gets the **Manager** or **Cashier** permissions the owner ticked (discounts, voids, receiving, stock adjustments, products and prices, seeing costs). The tablet locks after a few idle minutes. Every sale and stock change records who did it |
+| **Products** | Can be hidden from the till without losing history, or marked **not stock tracked** (delivery fee, service) |
 | **Offline and shared** | Saved on the device first. With MasterAPI connected, every phone shares one shop; records are **merged**, and stock is the sum of movements, so two phones selling at once both count |
 
 The old cafeteria data is converted automatically the first time (each item becomes a product with its stock at its old location).
 The camera barcode reader uses the phone's own reader where there is one (Chrome on Android) and a bundled reader everywhere else (iPhone Safari, Firefox), so scanning works on any phone with a camera.
+PINs and permissions are checked in the app; the two passcodes are what the server checks. The home-screen icon and name come from the shared shop, so they need MasterAPI; without it the app tab still shows the logo.
 **Not verified:** scanning with a real phone camera (tested with photos of barcodes in a desktop browser), the live product databases and Gemini photo recognition (tested with stand-in answers), MasterAPI on Render.
 
 ## Run locally

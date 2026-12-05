@@ -155,10 +155,56 @@ app.put("/api/state", requireAuth, async (req, res) => {
       if (isShopState(saved)) toSave = mergeStates(saved, state);
     }
     await masterApi("PUT", `/kv/${STATE_KEY}`, { value: { state: toSave, at: stamp } });
+    brandCache = null;
     return res.json({ ok: true, at: stamp, state: isShopState(toSave) ? toSave : undefined });
   } catch {
     return res.status(502).json({ error: "Could not save to shared storage.", shared: true });
   }
+});
+
+// ---------------------------------------------------------------------------------------------
+// The shop's own name, colour and logo for the home-screen app (manifest) and its icon. Read from the
+// shared shop (MasterAPI) so phones that add the app to their home screen get the shop's icon.
+// Without shared storage, the built-in name and icon are used; the open app still shows the logo.
+// ---------------------------------------------------------------------------------------------
+let brandCache: { at: number; name: string; color: string; logo: string } | null = null;
+async function brand() {
+  if (brandCache && Date.now() - brandCache.at < 60_000) return brandCache;
+  let name = "Stock & Sell", color = "#2E7D32", logo = "";
+  if (masterApiOn) {
+    try {
+      const r = await masterApi("GET", `/kv/${STATE_KEY}`, undefined, 4000);
+      const st = r.value?.state?.settings;
+      if (st) {
+        if (typeof st.shopName === "string" && st.shopName.trim()) name = st.shopName.trim().slice(0, 60);
+        if (typeof st.brandColor === "string" && /^#[0-9a-f]{6}$/i.test(st.brandColor)) color = st.brandColor;
+        if (typeof st.logo === "string" && /^data:image\/png;base64,/.test(st.logo) && st.logo.length < 1_500_000) logo = st.logo;
+      }
+    } catch { /* use the defaults */ }
+  }
+  brandCache = { at: Date.now(), name, color, logo };
+  return brandCache;
+}
+
+app.get("/manifest.webmanifest", async (_req, res) => {
+  const b = await brand();
+  res.type("application/manifest+json").set("Cache-Control", "no-cache").send(JSON.stringify({
+    name: b.name,
+    short_name: b.name.length > 12 ? b.name.split(/\s+/)[0].slice(0, 12) : b.name,
+    start_url: "./",
+    display: "standalone",
+    background_color: "#f5f5f5",
+    theme_color: b.color,
+    icons: b.logo
+      ? [{ src: `brand-icon.png?v=${crypto.createHash("sha1").update(b.logo).digest("hex").slice(0, 8)}`, sizes: "256x256", type: "image/png", purpose: "any" }, { src: "icon.svg", sizes: "any", type: "image/svg+xml" }]
+      : [{ src: "icon.svg", sizes: "any", type: "image/svg+xml", purpose: "any" }],
+  }));
+});
+
+app.get("/brand-icon.png", async (_req, res) => {
+  const b = await brand();
+  if (!b.logo) return res.redirect("/icon.svg");
+  res.type("image/png").set("Cache-Control", "public, max-age=300").send(Buffer.from(b.logo.split(",")[1], "base64"));
 });
 
 app.get("/api/health", (_req, res) => {

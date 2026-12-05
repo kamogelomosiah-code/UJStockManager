@@ -26,6 +26,7 @@ export function mergeStates(a: ShopState, b: ShopState): ShopState {
     categories: union(a.categories, b.categories),
     movements: union(a.movements, b.movements).sort((x, y) => x.at - y.at),
     sales: union(a.sales, b.sales).sort((x, y) => x.at - y.at),
+    staff: union(a.staff, b.staff),
     settings: (b.settings?.updatedAt || 0) > (a.settings?.updatedAt || 0) ? b.settings : a.settings,
   };
 }

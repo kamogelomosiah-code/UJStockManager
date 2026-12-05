@@ -5,20 +5,23 @@ import { Button, Chip, Empty, Input, ProductBadge, Select, StatusDot } from '../
 
 type Sort = 'name' | 'qty' | 'value' | 'recent';
 
-export default function Stock({ onOpen, onAdd, isOwner, initialStatus = 'all' }: { onOpen: (id: string) => void; onAdd: () => void; isOwner: boolean; initialStatus?: 'all' | 'low' | 'out' }) {
+import { useAccess } from '../access';
+
+export default function Stock({ onOpen, onAdd, initialStatus = 'all' }: { onOpen: (id: string) => void; onAdd?: () => void; initialStatus?: 'all' | 'low' | 'out' }) {
+  const costs = useAccess().can('costs');
   const s = useShop();
   const d = derive(s);
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
   const [place, setPlace] = useState('all');
-  const [status, setStatus] = useState<'all' | 'low' | 'out'>(initialStatus);
+  const [status, setStatus] = useState<'all' | 'low' | 'out' | 'hidden'>(initialStatus);
   const [sort, setSort] = useState<Sort>('name');
   const lastMove = useMemo(() => { const m = new Map<string, number>(); for (const x of s.movements) m.set(x.productId, x.at); return m; }, [s.movements]);
 
   const qtyIn = (id: string) => (place === 'all' ? d.total(id) : d.stock.get(id)?.get(place) || 0);
   const rows = useMemo(() => {
     const t = q.trim().toLowerCase();
-    const r = d.products.filter((p) => {
+    const r = (status === 'hidden' ? d.all.filter((p) => p.inactive) : d.products).filter((p) => {
       if (cat !== 'all' && p.category !== cat) return false;
       if (place !== 'all' && !d.stock.get(p.id)?.get(place)) return false;
       const st = d.status(p);
@@ -38,7 +41,7 @@ export default function Stock({ onOpen, onAdd, isOwner, initialStatus = 'all' }:
   const value = rows.reduce((n, p) => n + Math.max(0, qtyIn(p.id)) * p.cost, 0);
   const low = d.products.filter((p) => d.status(p) !== 'ok').length;
 
-  if (!d.products.length) return <Empty icon={<Boxes className="h-7 w-7" />} title="No products yet">Add what you sell, how many you have and where it's kept.<div className="mt-3"><Button onClick={onAdd} data-testid="add-first">Add your first product</Button></div></Empty>;
+  if (!d.all.length) return <Empty icon={<Boxes className="h-7 w-7" />} title="No products yet">Add what you sell, how many you have and where it's kept.{onAdd && <div className="mt-3"><Button onClick={onAdd} data-testid="add-first">Add your first product</Button></div>}</Empty>;
 
   return (
     <div className="space-y-3 pb-24">
@@ -47,13 +50,14 @@ export default function Stock({ onOpen, onAdd, isOwner, initialStatus = 'all' }:
         <Chip active={status === 'all'} onClick={() => setStatus('all')}>All</Chip>
         <Chip active={status === 'low'} onClick={() => setStatus('low')}>Low{low ? ` (${low})` : ''}</Chip>
         <Chip active={status === 'out'} onClick={() => setStatus('out')}>Out</Chip>
+        {d.all.length > d.products.length && <Chip active={status === 'hidden'} onClick={() => setStatus('hidden')}>Hidden ({d.all.length - d.products.length})</Chip>}
       </div>
       <div className="grid grid-cols-3 gap-2">
         <Select value={cat} onChange={(e) => setCat(e.target.value)} className="h-10 text-sm" aria-label="Category"><option value="all">All categories</option>{d.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</Select>
         <Select value={place} onChange={(e) => setPlace(e.target.value)} className="h-10 text-sm" aria-label="Place"><option value="all">All places</option>{d.places.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         <Select value={sort} onChange={(e) => setSort(e.target.value as Sort)} className="h-10 text-sm" aria-label="Sort"><option value="name">A–Z</option><option value="qty">Fewest first</option><option value="value">Most value</option><option value="recent">Recently changed</option></Select>
       </div>
-      <p className="text-xs text-on-surface-variant" data-testid="stock-summary">{rows.length} product{rows.length === 1 ? '' : 's'} · {Number(units.toFixed(2))} units · worth {fmtMoney(value)} at cost</p>
+      <p className="text-xs text-on-surface-variant" data-testid="stock-summary">{rows.length} product{rows.length === 1 ? '' : 's'} · {Number(units.toFixed(2))} units {costs ? ` · worth ${fmtMoney(value)} at cost` : ''}</p>
       <ul className="divide-y divide-outline-variant overflow-hidden rounded-3xl bg-white shadow-sm" data-testid="stock-list">
         {rows.map((p) => {
           const where = [...(d.stock.get(p.id) || new Map()).entries()].filter(([, n]) => n !== 0).map(([pl, n]) => `${d.placeName(pl)} ${fmtQty(n, p.unit)}`).join(' · ');
@@ -65,14 +69,14 @@ export default function Stock({ onOpen, onAdd, isOwner, initialStatus = 'all' }:
                   <span className="block truncate font-semibold">{p.name}</span>
                   <span className="block truncate text-xs text-on-surface-variant">{where || 'None anywhere'} · {fmtMoney(p.price)}</span>
                 </span>
-                <span className="flex items-center gap-2 font-bold tabular-nums"><StatusDot s={d.status(p)} />{fmtQty(qtyIn(p.id), p.unit)}</span>
+                <span className="flex items-center gap-2 font-bold tabular-nums"><StatusDot s={d.status(p)} />{p.untracked ? '—' : fmtQty(qtyIn(p.id), p.unit)}</span>
               </button>
             </li>
           );
         })}
         {!rows.length && <li className="p-8 text-center text-sm text-outline">Nothing matches.</li>}
       </ul>
-      <button type="button" onClick={onAdd} className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-primary px-5 font-semibold text-white shadow-xl md:bottom-6" data-testid="add-product"><Plus className="h-5 w-5" /> Add stock</button>
+      {onAdd && <button type="button" onClick={onAdd} className="fixed bottom-[calc(5.5rem+env(safe-area-inset-bottom))] right-4 z-30 flex h-14 items-center gap-2 rounded-2xl bg-primary px-5 font-semibold text-white shadow-xl md:bottom-6" data-testid="add-product"><Plus className="h-5 w-5" /> Add stock</button>}
     </div>
   );
 }

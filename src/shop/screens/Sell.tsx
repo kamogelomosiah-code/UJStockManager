@@ -4,6 +4,8 @@ import { checkout, derive, fmtMoney, fmtQty, totals, useShop, type CartLine } fr
 import type { PayMethod, Sale } from '../types';
 import { Button, Chip, Empty, Input, ProductBadge, Sheet, Stepper, cx, useToast } from '../ui';
 import Scanner from '../Scanner';
+import { useAccess } from '../access';
+import type { Settings } from '../types';
 
 const METHODS: Array<{ id: PayMethod; label: string; icon: typeof Banknote }> = [
   { id: 'cash', label: 'Cash', icon: Banknote }, { id: 'card', label: 'Card', icon: CreditCard },
@@ -23,6 +25,7 @@ export default function Sell({ onAddProduct }: { onAddProduct: (barcode?: string
   const [scan, setScan] = useState(false);
   const [receipt, setReceipt] = useState<Sale | null>(null);
   const search = useRef<HTMLInputElement>(null);
+  const canDiscount = useAccess().can('discount');
 
   const list = useMemo(() => {
     const t = q.trim().toLowerCase();
@@ -38,7 +41,7 @@ export default function Sell({ onAddProduct }: { onAddProduct: (barcode?: string
     if (!p) return;
     setCart((c) => (c.some((l) => l.productId === id) ? c.map((l) => (l.productId === id ? { ...l, qty: +(l.qty + n).toFixed(3) } : l)) : [...c, { productId: id, qty: n, price: p.price }]));
     navigator.vibrate?.(15);
-    if (d.total(id) - inCart(id) - n < 0) toast(`${p.name}: stock shows none left. The sale still goes through. Count it later.`);
+    if (!p.untracked && d.total(id) - inCart(id) - n < 0) toast(`${p.name}: stock shows none left. The sale still goes through. Count it later.`);
   };
   const setQty = (id: string, qty: number) => setCart((c) => (qty <= 0 ? c.filter((l) => l.productId !== id) : c.map((l) => (l.productId === id ? { ...l, qty } : l))));
   const byCode = (code: string) => {
@@ -70,10 +73,12 @@ export default function Sell({ onAddProduct }: { onAddProduct: (barcode?: string
       {cart.length > 0 && (
         <>
           <div className="flex items-center gap-2 text-sm">
+            {canDiscount ? <>
             <span className="text-on-surface-variant">Discount</span>
             <Input inputMode="decimal" className="h-10 w-24" value={discount.value || ''} placeholder="0" onChange={(e) => setDiscount((x) => ({ ...x, value: Number(e.target.value) || 0 }))} aria-label="Discount" />
             <Chip active={discount.kind === 'amount'} onClick={() => setDiscount((x) => ({ ...x, kind: 'amount' }))}>{s.settings.currency}</Chip>
             <Chip active={discount.kind === 'percent'} onClick={() => setDiscount((x) => ({ ...x, kind: 'percent' }))}>%</Chip>
+            </> : <span className="text-xs text-outline">Discounts need a manager</span>}
             <button type="button" className="ml-auto grid h-10 w-10 place-items-center rounded-full text-red-600 hover:bg-red-50" onClick={() => setCart([])} aria-label="Clear the sale"><Trash2 className="h-4 w-4" /></button>
           </div>
           <Totals sum={sum} />
@@ -109,7 +114,7 @@ export default function Sell({ onAddProduct }: { onAddProduct: (barcode?: string
                     <span className="line-clamp-2 text-sm font-semibold leading-tight">{p.name}</span>
                     <span className="mt-auto flex w-full items-baseline justify-between gap-1">
                       <span className="font-bold tabular-nums">{fmtMoney(p.price)}</span>
-                      <span className={cx('text-xs tabular-nums', left <= 0 ? 'font-semibold text-red-600' : left <= p.reorderAt ? 'text-amber-700' : 'text-outline')}>{left <= 0 ? 'none left' : `${fmtQty(left, p.unit)} left`}</span>
+                      {!p.untracked && <span className={cx('text-xs tabular-nums', left <= 0 ? 'font-semibold text-red-600' : left <= p.reorderAt ? 'text-amber-700' : 'text-outline')}>{left <= 0 ? 'none left' : `${fmtQty(left, p.unit)} left`}</span>}
                     </span>
                     {n > 0 && <span className="absolute right-2 top-2 grid h-7 min-w-7 place-items-center rounded-full bg-primary px-1.5 text-xs font-bold text-white">{n}</span>}
                   </button>
@@ -140,7 +145,7 @@ export default function Sell({ onAddProduct }: { onAddProduct: (barcode?: string
       )}
 
       <Sheet open={cartOpen} onClose={() => setCartOpen(false)} title="Current sale" footer={<Button size="lg" className="w-full" disabled={!cart.length} onClick={() => setPaying(true)}>Charge {fmtMoney(sum.total)}</Button>}>{cartBody('cart')}</Sheet>
-      {paying && <Pay total={sum.total} onCancel={() => setPaying(false)} onPaid={(method, paid) => done(checkout(cart, discount, method, paid))} />}
+      {paying && <Pay total={sum.total} onCancel={() => setPaying(false)} onPaid={(method, paid) => done(checkout(cart, canDiscount ? discount : { kind: 'amount', value: 0 }, method, paid))} />}
       {receipt && <Receipt sale={receipt} onClose={() => { setReceipt(null); search.current?.focus(); }} />}
       <Scanner open={scan} onClose={() => setScan(false)} onCode={(c) => { setScan(false); if (!byCode(c)) { toast(`No product with barcode ${c}`); onAddProduct(c); } }} />
     </div>
@@ -185,33 +190,45 @@ function Pay({ total, onCancel, onPaid }: { total: number; onCancel: () => void;
   );
 }
 
-export function receiptText(sale: Sale, shop: string, note: string) {
+/** South Africa: a VAT vendor's receipt is a tax invoice showing its VAT number and address. */
+const isTaxInvoice = (s: Settings) => !!s.vatNo?.trim() && s.taxMode !== 'none';
+const shopLines = (s: Settings) => [s.address?.trim(), [s.phone?.trim(), s.email?.trim()].filter(Boolean).join(' · '), s.vatNo?.trim() ? `VAT no. ${s.vatNo.trim()}` : '', s.regNo?.trim() ? `Reg. no. ${s.regNo.trim()}` : ''].filter(Boolean) as string[];
+const taxLabel = (s: Settings) => `${s.vatNo?.trim() ? 'VAT' : 'Tax'} ${s.taxRate}%${s.taxMode === 'included' ? ' (included)' : ''}`;
+
+export function receiptText(sale: Sale, s: Settings) {
   const lines = sale.lines.map((l) => `${l.qty} × ${l.name}  ${fmtMoney(l.qty * l.price)}`);
-  return [shop, new Date(sale.at).toLocaleString(), `Sale ${sale.no}`, '', ...lines, '', sale.discount ? `Discount −${fmtMoney(sale.discount)}` : '', sale.tax ? `Tax ${fmtMoney(sale.tax)}` : '', `TOTAL ${fmtMoney(sale.total)}`, `Paid (${sale.method}) ${fmtMoney(sale.paid)}`, sale.change ? `Change ${fmtMoney(sale.change)}` : '', '', note].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
+  return [s.shopName, ...shopLines(s), isTaxInvoice(s) ? 'TAX INVOICE' : '', new Date(sale.at).toLocaleString(), `Sale ${sale.no} · served by ${sale.by}`, '', ...lines, '', sale.discount ? `Discount −${fmtMoney(sale.discount)}` : '', sale.tax ? `${taxLabel(s)} ${fmtMoney(sale.tax)}` : '', `TOTAL ${fmtMoney(sale.total)}`, `Paid (${sale.method}) ${fmtMoney(sale.paid)}`, sale.change ? `Change ${fmtMoney(sale.change)}` : '', sale.voided ? `VOIDED: ${sale.voided.reason}` : '', '', s.receiptNote].filter((x, i, a) => x !== '' || a[i - 1] !== '').join('\n');
 }
+
+const esc = (t: string) => t.replace(/[<&>"]/g, (c) => ({ '<': '&lt;', '&': '&amp;', '>': '&gt;', '"': '&quot;' }[c]!));
 
 export function Receipt({ sale, onClose, footer }: { sale: Sale; onClose: () => void; footer?: ReactNode }) {
   const s = useShop().settings;
   const toast = useToast();
-  const text = receiptText(sale, s.shopName, s.receiptNote);
+  const text = receiptText(sale, s);
   const share = async () => {
     try { if (navigator.share) await navigator.share({ title: `Receipt ${sale.no}`, text }); else { await navigator.clipboard.writeText(text); toast('Receipt copied'); } } catch { /* cancelled */ }
   };
   const print = () => {
     const w = window.open('', '_blank', 'width=380,height=600');
     if (!w) return;
-    w.document.write(`<pre style="font:14px/1.4 ui-monospace,monospace;white-space:pre-wrap">${text.replace(/[<&]/g, (c) => (c === '<' ? '&lt;' : '&amp;'))}</pre>`);
-    w.document.close(); w.print();
+    const logo = s.logo ? `<img src="${s.logo}" style="display:block;margin:0 auto 6px;width:72px;height:72px;object-fit:contain" alt="">` : '';
+    w.document.write(`<!doctype html><title>Receipt ${esc(sale.no)}</title><body style="margin:8px;max-width:80mm">${logo}<pre style="font:13px/1.4 ui-monospace,monospace;white-space:pre-wrap;margin:0">${esc(text)}</pre></body>`);
+    w.document.close();
+    setTimeout(() => w.print(), 250);
   };
   return (
     <Sheet open onClose={onClose} title={sale.voided ? `Sale ${sale.no} (voided)` : 'Sale complete'} footer={footer ?? <div className="grid grid-cols-3 gap-2"><Button variant="outline" onClick={share}><Share2 className="h-4 w-4" /> Share</Button><Button variant="outline" onClick={print}><Printer className="h-4 w-4" /> Print</Button><Button onClick={onClose} data-testid="new-sale">New sale</Button></div>}>
       <div className={cx('rounded-2xl border border-dashed border-outline p-4 font-mono text-sm', sale.voided && 'opacity-60')} data-testid="receipt">
+        {s.logo && <img src={s.logo} alt="" className="mx-auto mb-2 h-16 w-16 object-contain" />}
         <p className="text-center font-bold">{s.shopName}</p>
-        <p className="text-center text-xs text-on-surface-variant">{new Date(sale.at).toLocaleString()} · {sale.no} · {sale.by}</p>
+        {shopLines(s).map((l) => <p key={l} className="text-center text-xs text-on-surface-variant">{l}</p>)}
+        {isTaxInvoice(s) && <p className="mt-1 text-center text-xs font-bold tracking-wider" data-testid="tax-invoice">TAX INVOICE</p>}
+        <p className="mt-1 text-center text-xs text-on-surface-variant">{new Date(sale.at).toLocaleString()} · {sale.no} · {sale.by}</p>
         <ul className="my-3 space-y-1">{sale.lines.map((l, i) => <li key={i} className="flex justify-between gap-2"><span>{l.qty} × {l.name}</span><span className="tabular-nums">{fmtMoney(l.qty * l.price)}</span></li>)}</ul>
         <div className="space-y-0.5 border-t border-dashed border-outline pt-2 tabular-nums">
           {sale.discount > 0 && <p className="flex justify-between"><span>Discount</span><span>−{fmtMoney(sale.discount)}</span></p>}
-          {sale.tax > 0 && <p className="flex justify-between"><span>Tax</span><span>{fmtMoney(sale.tax)}</span></p>}
+          {sale.tax > 0 && <p className="flex justify-between"><span>{taxLabel(s)}</span><span>{fmtMoney(sale.tax)}</span></p>}
           <p className="flex justify-between text-base font-bold"><span>Total</span><span>{fmtMoney(sale.total)}</span></p>
           <p className="flex justify-between"><span>Paid · {sale.method}</span><span>{fmtMoney(sale.paid)}</span></p>
           {sale.change > 0 && <p className="flex justify-between font-bold"><span>Change</span><span>{fmtMoney(sale.change)}</span></p>}

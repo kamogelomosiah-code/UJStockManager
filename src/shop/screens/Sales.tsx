@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Download, Receipt as ReceiptIcon, Search } from 'lucide-react';
-import { fmtMoney, useShop, voidSale } from '../store';
+import { fmtMoney, toCsv, useShop, voidSale } from '../store';
 import type { PayMethod, Sale } from '../types';
 import { Button, Chip, Empty, Input, cx, useToast } from '../ui';
 import { Receipt } from './Sell';
+import { useAccess } from '../access';
 
 export function download(name: string, text: string, type = 'text/csv') {
   const a = document.createElement('a');
@@ -12,9 +13,12 @@ export function download(name: string, text: string, type = 'text/csv') {
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
-const csv = (rows: unknown[][]) => rows.map((r) => r.map((x) => { const v = String(x ?? ''); return /[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v; }).join(',')).join('\n');
+const csv = toCsv;
 
-export default function Sales({ isOwner }: { isOwner: boolean }) {
+
+export default function Sales() {
+  const isOwner = useAccess().can('void');
+  const costs = useAccess().can('costs');
   const s = useShop();
   const toast = useToast();
   const [q, setQ] = useState('');
@@ -30,8 +34,8 @@ export default function Sales({ isOwner }: { isOwner: boolean }) {
   }, [s.sales, q, method]);
 
   const exportCsv = () => download(`sales-${new Date().toISOString().slice(0, 10)}.csv`, csv([
-    ['Sale', 'Date', 'By', 'Product', 'Qty', 'Price', 'Cost', 'Line total', 'Discount', 'Tax', 'Sale total', 'Method', 'Voided'],
-    ...s.sales.flatMap((x) => x.lines.map((l, i) => [x.no, new Date(x.at).toISOString(), x.by, l.name, l.qty, l.price, l.cost, (l.qty * l.price).toFixed(2), i ? '' : x.discount, i ? '' : x.tax, i ? '' : x.total, x.method, x.voided ? x.voided.reason : ''])),
+    ['Sale', 'Date', 'By', 'Product', 'Qty', 'Price', ...(costs ? ['Cost'] : []), 'Line total', 'Discount', 'Tax', 'Sale total', 'Method', 'Voided'],
+    ...s.sales.flatMap((x) => x.lines.map((l, i) => [x.no, new Date(x.at).toISOString(), x.by, l.name, l.qty, l.price, ...(costs ? [l.cost] : []), (l.qty * l.price).toFixed(2), i ? '' : x.discount, i ? '' : x.tax, i ? '' : x.total, x.method, x.voided ? x.voided.reason : ''])),
   ]));
 
   if (!s.sales.length) return <Empty icon={<ReceiptIcon className="h-7 w-7" />} title="No sales yet">Sales you make on the till appear here with their receipts.</Empty>;

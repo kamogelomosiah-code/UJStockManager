@@ -4,14 +4,20 @@ import { countStock, deleteProduct, derive, fmtMoney, fmtQty, moveStock, receive
 import { UNITS, type MoveKind, type Product, type Unit } from '../types';
 import { Button, COLORS, Field, Input, ProductBadge, Select, Sheet, StatusDot, cx, useToast } from '../ui';
 import Scanner from '../Scanner';
+import { useAccess } from '../access';
 
-const KIND: Record<MoveKind, string> = { opening: 'Opening stock', receive: 'Received', sale: 'Sold', void: 'Sale voided', count: 'Counted', move: 'Moved', writeoff: 'Written off' };
-const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const WRITEOFF_REASONS = ['Damaged', 'Expired', 'Lost or stolen', 'Used in the shop', 'Given away', 'Returned to supplier'];
+export const COUNT_REASONS = ['Stock count', 'Correction (typed wrong before)', 'Found stock', 'Missing stock'];
+
+export const KIND: Record<MoveKind, string> = { opening: 'Opening stock', receive: 'Received', sale: 'Sold', void: 'Sale voided', count: 'Counted', move: 'Moved', writeoff: 'Written off' };
+export const when = (t: number) => new Date(t).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 
 type Action = 'receive' | 'count' | 'move' | 'writeoff' | null;
 
 /** Everything about one product: where it is, what happened to it, and what you can do. */
-export function ProductSheet({ id, onClose, isOwner }: { id: string | null; onClose: () => void; isOwner: boolean }) {
+export function ProductSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
+  const access = useAccess();
+  const isOwner = access.can('products');
   const s = useShop();
   const d = derive(s);
   const toast = useToast();
@@ -32,11 +38,12 @@ export function ProductSheet({ id, onClose, isOwner }: { id: string | null; onCl
           <ProductBadge name={p.name} emoji={p.emoji} color={p.color} size={56} />
           <div className="min-w-0 flex-1">
             <p className="text-sm text-on-surface-variant">{d.categoryName(p.category)}{p.sku ? ` · ${p.sku}` : ''}{p.barcode ? ` · ${p.barcode}` : ''}</p>
+            {(p.inactive || p.untracked) && <p className="mt-1 flex gap-1.5">{p.inactive && <span className="rounded-full bg-surface-variant px-2 py-0.5 text-xs font-semibold">Hidden from the till</span>}{p.untracked && <span className="rounded-full bg-surface-variant px-2 py-0.5 text-xs font-semibold">Not stock tracked</span>}</p>}
             <p className="mt-0.5 flex items-center gap-2 text-2xl font-bold tabular-nums"><StatusDot s={status} /> {fmtQty(total, p.unit)} <span className="text-sm font-normal text-on-surface-variant">in stock</span></p>
           </div>
         </div>
-        <dl className="mt-4 grid grid-cols-3 gap-2 text-center">
-          {[['Price', fmtMoney(p.price)], ['Cost', fmtMoney(p.cost)], ['Margin', `${margin.toFixed(0)}%`]].map(([k, v]) => (
+        <dl className={cx('mt-4 grid gap-2 text-center', access.can('costs') ? 'grid-cols-3' : 'grid-cols-1')}>
+          {(access.can('costs') ? [['Price', fmtMoney(p.price)], ['Cost', fmtMoney(p.cost)], ['Margin', `${margin.toFixed(0)}%`]] : [['Price', fmtMoney(p.price)]]).map(([k, v]) => (
             <div key={k} className="rounded-2xl bg-surface-variant p-3"><dt className="text-xs text-on-surface-variant">{k}</dt><dd className="font-bold tabular-nums">{v}</dd></div>
           ))}
         </dl>
@@ -52,12 +59,14 @@ export function ProductSheet({ id, onClose, isOwner }: { id: string | null; onCl
           ))}
         </ul>
 
-        <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Button variant="tonal" onClick={() => setAction('receive')} data-testid="act-receive"><PackagePlus className="h-4 w-4" /> Receive</Button>
-          <Button variant="tonal" onClick={() => setAction('count')} data-testid="act-count"><ClipboardCheck className="h-4 w-4" /> Count</Button>
-          <Button variant="tonal" onClick={() => setAction('move')} disabled={d.places.length < 2} data-testid="act-move"><ArrowRightLeft className="h-4 w-4" /> Move</Button>
-          <Button variant="tonal" onClick={() => setAction('writeoff')} data-testid="act-writeoff"><TriangleAlert className="h-4 w-4" /> Write off</Button>
-        </div>
+        {!p.untracked && (access.can('receive') || access.can('adjust')) && <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {access.can('receive') && <Button variant="tonal" onClick={() => setAction('receive')} data-testid="act-receive"><PackagePlus className="h-4 w-4" /> Receive</Button>}
+          {access.can('adjust') && <>
+            <Button variant="tonal" onClick={() => setAction('count')} data-testid="act-count"><ClipboardCheck className="h-4 w-4" /> Count</Button>
+            <Button variant="tonal" onClick={() => setAction('move')} disabled={d.places.length < 2} data-testid="act-move"><ArrowRightLeft className="h-4 w-4" /> Move</Button>
+            <Button variant="tonal" onClick={() => setAction('writeoff')} data-testid="act-writeoff"><TriangleAlert className="h-4 w-4" /> Write off</Button>
+          </>}
+        </div>}
         {action && <StockAction key={action} kind={action} product={p} onDone={(msg) => { setAction(null); toast(msg); }} onCancel={() => setAction(null)} />}
 
         <h3 className="mb-2 mt-5 text-sm font-bold">History</h3>
@@ -96,15 +105,18 @@ function StockAction({ kind, product: p, onDone, onCancel }: { kind: Exclude<Act
   const [to, setTo] = useState(kind === 'move' && firstPlace !== till ? till : d.places.find((x) => x.id !== firstPlace)?.id || '');
   const [qty, setQty] = useState(kind === 'count' ? String(d.stock.get(p.id)?.get(firstPlace || '') || 0) : '');
   const [cost, setCost] = useState(String(p.cost));
-  const [note, setNote] = useState(kind === 'writeoff' ? 'Damaged' : '');
+  const [note, setNote] = useState('');
+  const [reason, setReason] = useState(kind === 'writeoff' ? WRITEOFF_REASONS[0] : COUNT_REASONS[0]);
+  const why = [reason, note.trim()].filter(Boolean).join(' · ');
+  const seeCosts = useAccess().can('costs');
   const n = Number(qty);
   const valid = qty !== '' && Number.isFinite(n) && (kind === 'count' ? n >= 0 : n > 0) && (kind !== 'move' || (to && to !== place));
   const go = () => {
     const name = d.placeName(place);
-    if (kind === 'receive') { receive(p.id, place, n, Number(cost) >= 0 ? Number(cost) : undefined, note || undefined); onDone(`Received ${fmtQty(n, p.unit)} × ${p.name} into ${name}`); }
-    if (kind === 'count') { const diff = countStock(p.id, place, n, note || undefined); onDone(diff ? `${name}: ${p.name} set to ${fmtQty(n, p.unit)} (${diff > 0 ? '+' : ''}${diff})` : 'Count matches: nothing changed'); }
+    if (kind === 'receive') { receive(p.id, place, n, seeCosts && cost !== '' && Number(cost) >= 0 ? Number(cost) : undefined, note || undefined); onDone(`Received ${fmtQty(n, p.unit)} × ${p.name} into ${name}`); }
+    if (kind === 'count') { const diff = countStock(p.id, place, n, `${why} · counted ${n}`); onDone(diff ? `${name}: ${p.name} set to ${fmtQty(n, p.unit)} (${diff > 0 ? '+' : ''}${diff})` : 'Count matches: nothing changed'); }
     if (kind === 'move') { moveStock(p.id, place, to, n); onDone(`Moved ${fmtQty(n, p.unit)} from ${name} to ${d.placeName(to)}`); }
-    if (kind === 'writeoff') { writeOff(p.id, place, n, note || 'Written off'); onDone(`Wrote off ${fmtQty(n, p.unit)} × ${p.name}`); }
+    if (kind === 'writeoff') { writeOff(p.id, place, n, why); onDone(`Wrote off ${fmtQty(n, p.unit)} × ${p.name}`); }
   };
   const title = { receive: 'Receive a delivery', count: 'Count what is really there', move: 'Move stock', writeoff: 'Write off (damaged, expired, lost)' }[kind];
   return (
@@ -115,8 +127,9 @@ function StockAction({ kind, product: p, onDone, onCancel }: { kind: Exclude<Act
         {kind === 'move' ? <Field label="To"><Select value={to} onChange={(e) => setTo(e.target.value)}>{d.places.filter((x) => x.id !== place).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select></Field>
           : <Field label={kind === 'count' ? `Counted (${p.unit})` : `Quantity (${p.unit})`}><Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus aria-label="Quantity" /></Field>}
         {kind === 'move' && <Field label={`Quantity (${p.unit})`}><Input inputMode="decimal" value={qty} onChange={(e) => setQty(e.target.value)} autoFocus aria-label="Quantity" /></Field>}
-        {kind === 'receive' && <Field label="Cost per unit"><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>}
-        {kind !== 'move' && <Field label={kind === 'writeoff' ? 'Reason' : 'Note (optional)'} className="col-span-2"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'receive' ? 'Supplier, invoice number…' : ''} /></Field>}
+        {kind === 'receive' && seeCosts && <Field label="Cost per unit"><Input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></Field>}
+        {(kind === 'writeoff' || kind === 'count') && <Field label="Reason" className="col-span-2"><Select value={reason} onChange={(e) => setReason(e.target.value)} data-testid="reason">{(kind === 'writeoff' ? WRITEOFF_REASONS : COUNT_REASONS).map((r) => <option key={r}>{r}</option>)}</Select></Field>}
+        {kind !== 'move' && <Field label={kind === 'receive' ? 'Note (optional)' : 'Details (optional)'} className="col-span-2"><Input value={note} onChange={(e) => setNote(e.target.value)} placeholder={kind === 'receive' ? 'Supplier, invoice number…' : 'e.g. dropped by a customer'} /></Field>}
       </div>
       <div className="flex justify-end gap-2"><Button variant="ghost" onClick={onCancel}>Cancel</Button><Button type="submit" disabled={!valid} data-testid="action-save">Save</Button></div>
     </form>
@@ -125,6 +138,7 @@ function StockAction({ kind, product: p, onDone, onCancel }: { kind: Exclude<Act
 
 /** Add or edit a product. */
 export function ProductForm({ product, onClose, barcode }: { product?: Product; onClose: () => void; barcode?: string }) {
+  const seeCosts = useAccess().can('costs');
   const s = useShop();
   const d = derive(s);
   const toast = useToast();
@@ -132,6 +146,7 @@ export function ProductForm({ product, onClose, barcode }: { product?: Product; 
     name: product?.name || '', category: product?.category || d.categories[0]?.id || '', newCategory: '',
     price: product ? String(product.price) : '', cost: product ? String(product.cost) : '', unit: (product?.unit || 'each') as Unit,
     reorderAt: String(product?.reorderAt ?? 5), reorderQty: String(product?.reorderQty ?? 12),
+    active: !product?.inactive, tracked: !product?.untracked,
     sku: product?.sku || '', barcode: product?.barcode || barcode || '', emoji: product?.emoji || '', color: product?.color || '', notes: product?.notes || '',
     openQty: '', openPlace: s.settings.sellPlace || d.places[0]?.id || '',
   });
@@ -146,6 +161,7 @@ export function ProductForm({ product, onClose, barcode }: { product?: Product; 
       id: product?.id, name: f.name.trim(), category, price: Number(f.price) || 0, cost: Number(f.cost) || 0, unit: f.unit,
       reorderAt: Number(f.reorderAt) || 0, reorderQty: Number(f.reorderQty) || 0, sku: f.sku.trim() || undefined, barcode: f.barcode.trim() || undefined,
       emoji: f.emoji.trim() || undefined, color: f.color || undefined, notes: f.notes.trim() || undefined,
+      inactive: f.active ? undefined : true, untracked: f.tracked ? undefined : true,
     }, !product && Number(f.openQty) > 0 ? { qty: Number(f.openQty), placeId: f.openPlace } : undefined);
     toast(product ? `Saved ${saved.name}` : `Added ${saved.name}`);
     onClose();
@@ -155,7 +171,7 @@ export function ProductForm({ product, onClose, barcode }: { product?: Product; 
       <form className="grid grid-cols-2 gap-3" onSubmit={(e) => { e.preventDefault(); if (valid) save(); }}>
         <Field label="Name" className="col-span-2"><Input value={f.name} onChange={set('name')} autoFocus placeholder="e.g. Coca-Cola 2L" data-testid="f-name" /></Field>
         <Field label="Selling price"><Input inputMode="decimal" value={f.price} onChange={set('price')} placeholder="0.00" data-testid="f-price" /></Field>
-        <Field label="Cost price" hint="What one costs you"><Input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="0.00" data-testid="f-cost" /></Field>
+        {seeCosts && <Field label="Cost price" hint="What one costs you"><Input inputMode="decimal" value={f.cost} onChange={set('cost')} placeholder="0.00" data-testid="f-cost" /></Field>}
         <Field label="Category">
           <Select value={f.category} onChange={set('category')}>{d.categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}<option value="__new">+ New category…</option></Select>
         </Field>
@@ -180,9 +196,20 @@ export function ProductForm({ product, onClose, barcode }: { product?: Product; 
           </>
         )}
         <Field label="Notes" className="col-span-2"><Input value={f.notes} onChange={set('notes')} placeholder="Supplier, size, where to find it…" /></Field>
+        <Toggle label="Sell it on the till" hint="Turn off to hide it without losing its history" on={f.active} onChange={(v) => setF((x) => ({ ...x, active: v }))} testid="f-active" />
+        <Toggle label="Track stock" hint="Off for things like a delivery fee or a service" on={f.tracked} onChange={(v) => setF((x) => ({ ...x, tracked: v }))} testid="f-tracked" />
         <button type="submit" hidden />
       </form>
       <Scanner open={scan} onClose={() => setScan(false)} onCode={(c) => { setF((x) => ({ ...x, barcode: c })); setScan(false); }} />
     </Sheet>
+  );
+}
+
+export function Toggle({ label, hint, on, onChange, testid, className }: { label: string; hint?: string; on: boolean; onChange: (v: boolean) => void; testid?: string; className?: string }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} onClick={() => onChange(!on)} className={cx('flex items-center gap-3 rounded-2xl border border-outline-variant p-3 text-left', className)} data-testid={testid}>
+      <span className="min-w-0 flex-1"><span className="block text-sm font-semibold">{label}</span>{hint && <span className="block text-xs text-on-surface-variant">{hint}</span>}</span>
+      <span className={cx('relative h-7 w-12 shrink-0 rounded-full transition', on ? 'bg-primary' : 'bg-outline-variant')}><span className={cx('absolute top-1 h-5 w-5 rounded-full bg-white shadow transition-all', on ? 'left-6' : 'left-1')} /></span>
+    </button>
   );
 }
