@@ -108,9 +108,6 @@ export function SettingsScreen() {
                   Signed in as <strong className="break-all font-semibold">{account.user.email}</strong>. Your place and settings follow you to
                   other devices.
                 </p>
-                {!account.user.emailVerified && account.cloud?.capabilities.email && (
-                  <p className="text-sm text-subtle">We sent a link to your email to confirm your address. You can keep reading in the meantime.</p>
-                )}
                 <SecondaryButton onClick={signOut} disabled={signingOut}>
                   Sign out
                 </SecondaryButton>

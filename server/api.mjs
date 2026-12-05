@@ -1,21 +1,22 @@
-// The accounts and saved-place API. Everything is stored in MasterAPI (key/value); this server holds the key.
+// The accounts and saved-place API. People, passwords and saved data live in MasterAPI; this server holds the app key
+// and is the only thing that talks to it, so the browser never sees the key.
 //   GET  /api/health                health and what is switched on
-//   POST /api/auth/signup           { email, password }            -> { token, user }
-//   POST /api/auth/signin           { email, password }            -> { token, user }
-//   GET  /api/auth/me               (Bearer token)                 -> { user }
-//   POST /api/auth/reset            { email }                      -> { ok }      (emails a reset link)
-//   POST /api/auth/reset/confirm    { token, password }            -> { token, user }
-//   POST /api/auth/verify           { token }                      -> { ok }      (from the verification email)
-//   GET  /api/profile               (Bearer token)                 -> { profile }
-//   PUT  /api/profile               (Bearer token) { ...fields }   -> { profile }
-import { checkPassword, hashPassword, newId, normalizeEmail, passwordStamp, readToken, sha256, signToken, validEmail } from './crypto.mjs';
+//   POST /api/auth/signup           { email, password }                 -> { token, user }
+//   POST /api/auth/signin           { email, password }                 -> { token, user }
+//   GET  /api/auth/me               (Bearer token)                      -> { user }
+//   POST /api/auth/reset            { email }                           -> { ok }   (MasterAPI emails a 6-digit code)
+//   POST /api/auth/reset/confirm    { email, code, password }           -> { token, user }
+//   GET  /api/profile               (Bearer token)                      -> { profile }
+//   PUT  /api/profile               (Bearer token) { ...fields }        -> { profile }
+import { createHash } from 'node:crypto';
+import { MasterError } from './masterapi.mjs';
 import { createLimiter } from './ratelimit.mjs';
 
+const normalizeEmail = (e) => String(e ?? '').trim().toLowerCase();
+const validEmail = (e) => e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e);
+const sha256 = (s) => createHash('sha256').update(s).digest('hex');
+
 const MINUTE = 60_000;
-const DAY = 24 * 60 * MINUTE;
-const SESSION_MS = 30 * DAY;
-const RESET_MS = 60 * MINUTE;
-const VERIFY_MS = 7 * DAY;
 const MIN_PASSWORD = 8;
 const MAX_PASSWORD = 200;
 const MAX_BODY = 16 * 1024;
@@ -82,77 +83,44 @@ export function cleanProfile(input, now = Date.now()) {
   return out;
 }
 
-export function createApi({
-  store,
-  mailer,
-  secret,
-  appUrl = '',
-  allowedOrigins = [],
-  trustProxy = false,
-  now = () => Date.now(),
-  appName = 'Daily Bible',
-  log = console,
-}) {
-  const userKey = (emailHash) => `bible-user-${emailHash}`;
+export function createApi({ master, allowedOrigins = [], trustProxy = false, ipLimit = 40, now = () => Date.now(), log = console }) {
   const profileKey = (uid) => `bible-profile-${uid}`;
-  const corsOrigins = new Set([appUrl, ...allowedOrigins].map(originOf).filter(Boolean));
+  const corsOrigins = new Set(allowedOrigins.map(originOf).filter(Boolean));
 
-  const perIp = createLimiter(40, 15 * MINUTE, now);
+  const perIp = createLimiter(ipLimit, 15 * MINUTE, now);
   const signinPerEmail = createLimiter(8, 15 * MINUTE, now);
   const resetPerEmail = createLimiter(3, 60 * MINUTE, now);
   const resetPerIp = createLimiter(10, 60 * MINUTE, now);
-  let dummyHash; // so an unknown email takes as long to refuse as a wrong password does
+  const codeTries = createLimiter(5, 15 * MINUTE, now);
 
-  const publicUser = (u) => ({ uid: u.uid, email: u.email, emailVerified: Boolean(u.emailVerified) });
-  const sessionFor = (u) => signToken(secret, { t: 'session', uid: u.uid, k: sha256(u.email), fp: passwordStamp(u.passwordHash) }, SESSION_MS, now());
-
-  async function userFromPayload(p) {
-    if (!p) return null;
-    const user = await store.get(userKey(p.k));
-    return user && user.uid === p.uid && passwordStamp(user.passwordHash) === p.fp ? user : null;
-  }
-
-  async function requireUser(req) {
-    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
-    const user = m ? await userFromPayload(readToken(secret, m[1], 'session', now())) : null;
-    if (!user) throw new HttpError(401, 'auth/unauthenticated', 'Please sign in again');
-    return user;
-  }
-
-  /** Where links in emails point. Only our own site (or an allowed one) is ever used, so nobody can get us to email a link to their site. */
-  function linkBase(returnTo) {
-    let base = appUrl;
-    if (returnTo) {
-      try {
-        const u = new URL(returnTo);
-        if (corsOrigins.has(u.origin)) base = `${u.origin}${u.pathname}`;
-      } catch {
-        /* ignore a bad returnTo */
-      }
-    }
-    return base ? (base.endsWith('/') ? base : `${base}/`) : null;
-  }
-
-  async function mailLink(user, kind, returnTo) {
-    if (!mailer.enabled) return;
-    const base = linkBase(returnTo);
-    if (!base) return log.warn('[mail] Not sent: set APP_URL to the address of the site so links in emails know where to point.');
-    const stamp = passwordStamp(user.passwordHash);
-    const payload = { t: kind, uid: user.uid, k: sha256(user.email), fp: stamp };
-    const token = signToken(secret, payload, kind === 'reset' ? RESET_MS : VERIFY_MS, now());
-    const link = `${base}#/${kind === 'reset' ? 'reset' : 'verify'}?token=${token}`;
-    const text =
-      kind === 'reset'
-        ? `Someone asked to reset the password for your ${appName} account.\n\nChoose a new password here (the link works for one hour):\n${link}\n\nIf this wasn't you, ignore this email and your password stays the same.\n`
-        : `Welcome to ${appName}! Please confirm your email address:\n${link}\n\nIf you didn't create an account, ignore this email.\n`;
-    await mailer.send({ to: user.email, subject: kind === 'reset' ? `Reset your ${appName} password` : `Confirm your ${appName} email`, text });
-  }
+  const uidOf = (u) => String(u.id ?? u._id ?? u.uid ?? sha256(normalizeEmail(u.email)));
+  const publicUser = (u) => ({ uid: uidOf(u), email: normalizeEmail(u.email) });
 
   const checkPasswordRule = (password) => {
     if (typeof password !== 'string' || password.length < MIN_PASSWORD || password.length > MAX_PASSWORD) {
       throw new HttpError(400, 'auth/weak-password', 'Password must be at least 8 characters');
     }
   };
+
+  /** Turns what MasterAPI said into the codes the app understands. Anything unexpected becomes a 502. */
+  const fromMaster = (e, kind) => {
+    if (!(e instanceof MasterError)) return e;
+    const text = e.message.toLowerCase();
+    if (kind === 'signup') {
+      if (e.status === 409 || /already|exist|registered|taken|in use/.test(text)) return new HttpError(409, 'auth/email-already-in-use', 'That email is already registered');
+      if (e.status === 400 && /password/.test(text)) return new HttpError(400, 'auth/weak-password', 'Password must be at least 8 characters');
+      if (e.status === 400 && /email/.test(text)) return new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
+    }
+    if (kind === 'signin' && [400, 401, 403, 404].includes(e.status)) return new HttpError(401, 'auth/invalid-credential', 'Wrong email or password');
+    return e;
+  };
+
+  async function requireUser(req) {
+    const m = /^Bearer (.+)$/.exec(req.headers.authorization || '');
+    const user = m ? await master.me(m[1]) : null;
+    if (!user) throw new HttpError(401, 'auth/unauthenticated', 'Please sign in again');
+    return user;
+  }
 
   function clientIp(req) {
     if (trustProxy) {
@@ -185,73 +153,70 @@ export function createApi({
   }
 
   const routes = {
-    'GET /api/health': async () => ({ ok: true, accounts: true, email: mailer.enabled }),
+    'GET /api/health': async () => ({ ok: true, accounts: true, email: master.canResetPassword }),
 
     'POST /api/auth/signup': async (req, body) => {
       const email = normalizeEmail(body.email);
       if (!validEmail(email)) throw new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
       checkPasswordRule(body.password);
-      if (await store.get(userKey(sha256(email)))) throw new HttpError(409, 'auth/email-already-in-use', 'That email is already registered');
-      const user = { uid: newId(), email, passwordHash: await hashPassword(body.password), emailVerified: false, createdAt: now() };
-      await store.put(userKey(sha256(email)), user);
-      mailLink(user, 'verify', body.returnTo).catch((e) => log.warn('[mail] verification email failed:', e.message));
-      return { token: sessionFor(user), user: publicUser(user) };
+      try {
+        const r = await master.register(email, body.password);
+        return { token: r.token, user: publicUser(r.user ?? { email }) };
+      } catch (e) {
+        throw fromMaster(e, 'signup');
+      }
     },
 
     'POST /api/auth/signin': async (req, body) => {
       const email = normalizeEmail(body.email);
       if (!signinPerEmail.hit(email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      const user = validEmail(email) && typeof body.password === 'string' ? await store.get(userKey(sha256(email))) : null;
-      let ok = false;
-      if (user) ok = await checkPassword(body.password, user.passwordHash);
-      else {
-        dummyHash ??= await hashPassword('not-a-real-password');
-        await checkPassword(String(body.password ?? ''), dummyHash);
+      if (!validEmail(email) || typeof body.password !== 'string' || !body.password) throw new HttpError(401, 'auth/invalid-credential', 'Wrong email or password');
+      try {
+        const r = await master.login(email, body.password);
+        signinPerEmail.reset(email);
+        return { token: r.token, user: publicUser(r.user ?? { email }) };
+      } catch (e) {
+        throw fromMaster(e, 'signin');
       }
-      if (!ok) throw new HttpError(401, 'auth/invalid-credential', 'Wrong email or password');
-      signinPerEmail.reset(email);
-      return { token: sessionFor(user), user: publicUser(user) };
     },
 
     'GET /api/auth/me': async (req) => ({ user: publicUser(await requireUser(req)) }),
 
     'POST /api/auth/reset': async (req, body) => {
-      if (!mailer.enabled) throw new HttpError(501, 'email/not-configured', 'Email is not set up on this site');
+      if (!master.canResetPassword) throw new HttpError(501, 'email/not-configured', 'Password reset isn’t set up on this site yet');
       const email = normalizeEmail(body.email);
       if (!validEmail(email)) throw new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
       if (!resetPerEmail.hit(email) || !resetPerIp.hit(clientIp(req))) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
-      const user = await store.get(userKey(sha256(email)));
-      if (user) await mailLink(user, 'reset', body.returnTo).catch((e) => log.warn('[mail] reset email failed:', e.message));
-      return { ok: true }; // the same answer whether or not the email has an account
+      await master.otpSend(email);
+      return { ok: true };
     },
 
     'POST /api/auth/reset/confirm': async (req, body) => {
+      if (!master.canResetPassword) throw new HttpError(501, 'email/not-configured', 'Password reset isn’t set up on this site yet');
+      const email = normalizeEmail(body.email);
+      if (!validEmail(email)) throw new HttpError(400, 'auth/invalid-email', 'Enter a valid email address');
       checkPasswordRule(body.password);
-      const payload = readToken(secret, body.token, 'reset', now());
-      const user = await userFromPayload(payload);
-      if (!user) throw new HttpError(400, 'auth/invalid-action-code', 'This reset link has expired or was already used');
-      const updated = { ...user, passwordHash: await hashPassword(body.password), emailVerified: true }; // they proved they own the mailbox
-      await store.put(userKey(sha256(user.email)), updated);
-      return { token: sessionFor(updated), user: publicUser(updated) };
-    },
-
-    'POST /api/auth/verify': async (req, body) => {
-      const user = await userFromPayload(readToken(secret, body.token, 'verify', now()));
-      if (!user) throw new HttpError(400, 'auth/invalid-action-code', 'This link has expired or was already used');
-      if (!user.emailVerified) await store.put(userKey(sha256(user.email)), { ...user, emailVerified: true });
-      return { ok: true };
+      if (!codeTries.hit(email)) throw new HttpError(429, 'auth/too-many-requests', 'Too many tries');
+      if (!/^\d{4,8}$/.test(String(body.code ?? '')) || !(await master.otpVerify(email, String(body.code)))) {
+        throw new HttpError(400, 'auth/invalid-action-code', 'That code is wrong or has expired');
+      }
+      await master.setPassword(email, body.password);
+      codeTries.reset(email);
+      const r = await master.login(email, body.password);
+      return { token: r.token, user: publicUser(r.user ?? { email }) };
     },
 
     'GET /api/profile': async (req) => {
       const user = await requireUser(req);
-      return { profile: (await store.get(profileKey(user.uid))) ?? {} };
+      return { profile: (await master.kvGet(profileKey(uidOf(user)))) ?? {} };
     },
 
     'PUT /api/profile': async (req, body) => {
       const user = await requireUser(req);
       const fields = cleanProfile(body, now());
-      const merged = { ...((await store.get(profileKey(user.uid))) ?? {}), ...fields };
-      await store.put(profileKey(user.uid), merged);
+      const key = profileKey(uidOf(user));
+      const merged = { ...((await master.kvGet(key)) ?? {}), ...fields };
+      await master.kvPut(key, merged);
       return { profile: merged };
     },
   };

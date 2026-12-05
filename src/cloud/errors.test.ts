@@ -7,7 +7,7 @@ test('known sign-in problems get the plain messages from the spec', () => {
   assert.equal(friendlyAuthError({ code: 'auth/invalid-credential' }), 'Wrong email or password');
   assert.equal(friendlyAuthError({ code: 'auth/wrong-password' }), 'Wrong email or password');
   assert.equal(friendlyAuthError({ code: 'auth/weak-password' }), 'Password must be at least 8 characters');
-  assert.equal(friendlyAuthError({ code: 'auth/invalid-action-code' }), 'This link has expired or was already used');
+  assert.equal(friendlyAuthError({ code: 'auth/invalid-action-code' }), 'That code is wrong or has expired');
   assert.equal(friendlyAuthError(new Error('boom')), 'Something went wrong. Please try again');
   assert.equal(friendlyAuthError(null), 'Something went wrong. Please try again');
 });

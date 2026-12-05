@@ -15,7 +15,6 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
 
   const shell = (body: React.ReactNode) => (
     <div className="min-h-dvh">
@@ -55,7 +54,6 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
-    setNotice('');
     const problem = checkCredentials(email, password, creating);
     if (problem) return setError(problem);
     if (!account.cloud) return setError('Still connecting. Try again in a moment');
@@ -66,22 +64,6 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
       navigate('/'); // signed in: straight to home
     } catch (err) {
       setError(friendlyAuthError(err));
-      setBusy(false);
-    }
-  };
-
-  const forgot = async () => {
-    setNotice('');
-    if (!/^\S+@\S+\.\S+$/.test(email.trim())) return setError('Enter your email above first');
-    if (!account.cloud) return setError('Still connecting. Try again in a moment');
-    setError('');
-    setBusy(true);
-    try {
-      await account.cloud.resetPassword(email);
-      setNotice('If that email has an account, a link to reset your password is on its way.');
-    } catch (err) {
-      setError(friendlyAuthError(err));
-    } finally {
       setBusy(false);
     }
   };
@@ -121,7 +103,6 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
       <div aria-live="polite" className="min-h-5 text-sm">
         {error && <p className="font-medium text-[#b3261e] dark:text-[#f2b8b5]">{error}</p>}
-        {notice && <p className="text-subtle">{notice}</p>}
       </div>
 
       <PrimaryButton type="submit" disabled={busy} className="sm:w-full">
@@ -130,9 +111,9 @@ export function Auth({ mode }: { mode: 'signin' | 'signup' }) {
 
       <div className="flex flex-col items-center gap-3 text-sm">
         {!creating && account.cloud?.capabilities.email && (
-          <button type="button" onClick={forgot} disabled={busy} className="font-medium text-accent underline-offset-2 hover:underline">
+          <a href={`#/reset?email=${encodeURIComponent(email.trim())}`} className="font-medium text-accent underline-offset-2 hover:underline">
             Forgot password?
-          </button>
+          </a>
         )}
         <a href={creating ? '#/signin' : '#/signup'} className="font-medium text-accent underline-offset-2 hover:underline">
           {creating ? 'Already have an account? Sign in' : 'New here? Create an account'}

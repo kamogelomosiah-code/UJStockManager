@@ -14,9 +14,8 @@ test('pages', () => {
 });
 
 test('links in emails carry a token', () => {
-  assert.deepEqual(parseRoute('#/reset?token=abc.def'), { name: 'reset', token: 'abc.def' });
-  assert.deepEqual(parseRoute('#/verify?token=xyz'), { name: 'verify', token: 'xyz' });
-  assert.deepEqual(parseRoute('#/reset'), { name: 'reset', token: '' });
+  assert.deepEqual(parseRoute('#/reset?email=a%40b.co'), { name: 'reset', email: 'a@b.co' });
+  assert.deepEqual(parseRoute('#/reset'), { name: 'reset', email: '' });
 });
 
 test('reader links', () => {

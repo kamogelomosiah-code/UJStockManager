@@ -24,7 +24,6 @@ const pause = () => new Promise((r) => setTimeout(r, 120));
 interface Stored {
   uid: string;
   password: string;
-  emailVerified: boolean;
 }
 
 export function createMemoryCloud(): Cloud {
@@ -32,7 +31,7 @@ export function createMemoryCloud(): Cloud {
   const current = (): CloudUser | null => {
     const email = read<string | null>(SESSION, null);
     const u = email ? read<Record<string, Stored>>(USERS, {})[email] : null;
-    return email && u ? { uid: u.uid, email, emailVerified: u.emailVerified } : null;
+    return email && u ? { uid: u.uid, email } : null;
   };
   const emit = () => listeners.forEach((cb) => cb(current()));
 
@@ -48,7 +47,7 @@ export function createMemoryCloud(): Cloud {
       const users = read<Record<string, Stored>>(USERS, {});
       const key = email.trim().toLowerCase();
       if (users[key]) fail('auth/email-already-in-use');
-      users[key] = { uid: `demo-${Date.now().toString(36)}`, password, emailVerified: false };
+      users[key] = { uid: `demo-${Date.now().toString(36)}`, password };
       write(USERS, users);
       write(SESSION, key);
       emit();
@@ -69,9 +68,6 @@ export function createMemoryCloud(): Cloud {
       await pause();
     },
     async confirmReset() {
-      await pause();
-    },
-    async verifyEmail() {
       await pause();
     },
     async loadProfile(uid) {

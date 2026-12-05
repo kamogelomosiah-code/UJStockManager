@@ -54,7 +54,6 @@ export function createApiCloud(base: string, info: Info): Cloud {
     return data as T;
   }
 
-  const returnTo = () => location.origin + location.pathname;
   const enter = (r: { token: string; user: CloudUser }) => setSession(r.token, r.user);
 
   async function restore() {
@@ -79,7 +78,7 @@ export function createApiCloud(base: string, info: Info): Cloud {
       return () => listeners.delete(callback);
     },
     async signUp(email, password) {
-      enter(await request('POST', '/api/auth/signup', { email, password, returnTo: returnTo() }));
+      enter(await request('POST', '/api/auth/signup', { email, password }));
     },
     async signIn(email, password) {
       enter(await request('POST', '/api/auth/signin', { email, password }));
@@ -88,17 +87,10 @@ export function createApiCloud(base: string, info: Info): Cloud {
       setSession(null, null);
     },
     async resetPassword(email) {
-      await request('POST', '/api/auth/reset', { email, returnTo: returnTo() });
+      await request('POST', '/api/auth/reset', { email });
     },
-    async confirmReset(resetToken, password) {
-      enter(await request('POST', '/api/auth/reset/confirm', { token: resetToken, password }));
-    },
-    async verifyEmail(verifyToken) {
-      await request('POST', '/api/auth/verify', { token: verifyToken });
-      if (user) {
-        user = { ...user, emailVerified: true };
-        emit();
-      }
+    async confirmReset(email, code, password) {
+      enter(await request('POST', '/api/auth/reset/confirm', { email, code, password }));
     },
     async loadProfile() {
       return (await request<{ profile: Profile }>('GET', '/api/profile', undefined, true)).profile;

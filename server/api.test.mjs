@@ -5,35 +5,17 @@ import { createApi } from './api.mjs';
 import { createMasterApi } from './masterapi.mjs';
 import { createMockMasterApi } from './mockMasterApi.mjs';
 
-const SECRET = 'test-secret-test-secret-test-secret';
-const APP = 'https://app.example.com/';
-let kv, kvServer, site, base, clock, mail, mailerOn;
+let mock, kvServer, site, base, clock;
 
 const listen = (server) => new Promise((r) => server.listen(0, '127.0.0.1', () => r(`http://127.0.0.1:${server.address().port}`)));
 
 before(async () => {
-  const mock = createMockMasterApi({ key: 'k' });
-  kv = mock.store;
+  mock = createMockMasterApi({ key: 'k' });
   kvServer = mock.server;
   const kvUrl = await listen(kvServer);
   clock = Date.now();
-  mail = [];
-  mailerOn = true;
-  const mailer = {
-    get enabled() {
-      return mailerOn;
-    },
-    send: async (m) => void mail.push(m),
-  };
-  const api = createApi({
-    store: createMasterApi({ url: kvUrl, key: 'k' }),
-    mailer,
-    secret: SECRET,
-    appUrl: APP,
-    allowedOrigins: ['https://pages.example.org'],
-    now: () => clock,
-    log: { warn() {}, error() {} },
-  });
+  const master = createMasterApi({ url: kvUrl, key: 'k', resetPath: '/auth/reset-password' });
+  const api = createApi({ master, allowedOrigins: ['https://pages.example.org'], ipLimit: 1000, now: () => clock, log: { warn() {}, error() {} } });
   site = createServer(async (req, res) => {
     if (!(await api(req, res))) res.writeHead(404).end();
   });
@@ -62,21 +44,16 @@ const signUp = async (email = fresh(), password = 'correct horse') => {
   assert.equal(r.status, 200, JSON.stringify(r.body));
   return { email, password, token: r.body.token, uid: r.body.user.uid };
 };
-const tokenFromMail = (m) => /token=([\w.-]+)/.exec(m.text)[1];
-
-test('health says accounts are on and whether email works', async () => {
-  const r = await call('GET', '/api/health');
-  assert.deepEqual(r.body, { ok: true, accounts: true, email: true });
+test('health says accounts are on and whether password reset works', async () => {
+  assert.deepEqual((await call('GET', '/api/health')).body, { ok: true, accounts: true, email: true });
 });
 
-test('sign up returns a session and never stores the password itself', async () => {
+test('sign up returns a session; the password itself is never stored by this app', async () => {
   const a = await signUp('Nadine@Example.com', 'my long password');
   assert.ok(a.token);
-  const stored = JSON.stringify([...kv.values()]);
-  assert.ok(!stored.includes('my long password'));
-  assert.ok(stored.includes('scrypt$'));
+  assert.ok(![...mock.store.values()].some((v) => JSON.stringify(v).includes('my long password')));
   const me = await call('GET', '/api/auth/me', null, { token: a.token });
-  assert.deepEqual(me.body.user, { uid: a.uid, email: 'nadine@example.com', emailVerified: false });
+  assert.deepEqual(me.body.user, { uid: a.uid, email: 'nadine@example.com' });
 });
 
 test('sign up refuses bad input with the codes the app understands', async () => {
@@ -99,18 +76,9 @@ test('sign in works, and a wrong password or unknown email gets the same answer'
   assert.equal(wrong.body.error.code, 'auth/invalid-credential');
 });
 
-test('tokens: tampered, missing and expired ones are refused', async () => {
-  const a = await signUp();
-  const [body, sig] = a.token.split('.');
-  assert.equal((await call('GET', '/api/auth/me', null, { token: `${body}.${sig.slice(0, -2)}xx` })).status, 401);
+test('a missing or made-up token is refused', async () => {
   assert.equal((await call('GET', '/api/auth/me')).status, 401);
-  const forged = Buffer.from(JSON.stringify({ ...JSON.parse(Buffer.from(body, 'base64url')), uid: 'someone-else' })).toString('base64url');
-  assert.equal((await call('GET', '/api/auth/me', null, { token: `${forged}.${sig}` })).status, 401);
-  const before = clock;
-  clock += 31 * 24 * 3600_000;
-  assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 401);
-  clock = before;
-  assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 200);
+  assert.equal((await call('GET', '/api/auth/me', null, { token: 'tok_made_up' })).status, 401);
 });
 
 test('profile: starts empty, merges updates, and belongs to one user', async () => {
@@ -136,62 +104,26 @@ test('profile: bad values and unknown fields are refused', async () => {
   assert.ok(far.body.profile.updatedAt <= clock + 5 * 60_000 + 1, 'a clock far in the future is capped');
 });
 
-test('forgot password: emails a one-use link, changes the password, signs out old sessions', async () => {
+test('forgot password: emailed code sets a new password and signs in; wrong codes are refused', async () => {
   const a = await signUp();
-  mail.length = 0;
-  assert.deepEqual((await call('POST', '/api/auth/reset', { email: a.email, returnTo: 'https://pages.example.org/Bible/' })).body, { ok: true });
-  assert.equal(mail.length, 1);
-  assert.equal(mail[0].to, a.email);
-  assert.match(mail[0].text, /^.*https:\/\/pages\.example\.org\/Bible\/#\/reset\?token=/m);
-  const token = tokenFromMail(mail[0]);
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { token, password: 'short' })).body.error.code, 'auth/weak-password');
-  const done = await call('POST', '/api/auth/reset/confirm', { token, password: 'a brand new password' });
-  assert.equal(done.status, 200);
-  assert.equal(done.body.user.emailVerified, true);
+  assert.equal((await call('POST', '/api/auth/reset', { email: a.email })).status, 200);
+  const code = mock.codes.get(a.email);
+  const bad = await call('POST', '/api/auth/reset/confirm', { email: a.email, code: code === '111111' ? '222222' : '111111', password: 'brand new pass' });
+  assert.equal(bad.body.error.code, 'auth/invalid-action-code');
+  assert.equal((await call('POST', '/api/auth/reset/confirm', { email: a.email, code, password: 'short' })).body.error.code, 'auth/weak-password');
+  const ok = await call('POST', '/api/auth/reset/confirm', { email: a.email, code, password: 'brand new pass' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.user.email, a.email);
   assert.equal((await call('POST', '/api/auth/signin', { email: a.email, password: a.password })).status, 401);
-  assert.equal((await call('POST', '/api/auth/signin', { email: a.email, password: 'a brand new password' })).status, 200);
-  assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).status, 401, 'the old session is signed out');
-  assert.equal((await call('GET', '/api/auth/me', null, { token: done.body.token })).status, 200);
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { token, password: 'yet another password' })).body.error.code, 'auth/invalid-action-code', 'link works once');
+  assert.equal((await call('POST', '/api/auth/signin', { email: a.email, password: 'brand new pass' })).status, 200);
 });
 
-test('forgot password: unknown email gets the same answer and no email; links only point at allowed sites', async () => {
-  mail.length = 0;
-  assert.deepEqual((await call('POST', '/api/auth/reset', { email: fresh() })).body, { ok: true });
-  assert.equal(mail.length, 0);
+test('forgot password: guessing codes is slowed down', async () => {
   const a = await signUp();
-  mail.length = 0;
-  await call('POST', '/api/auth/reset', { email: a.email, returnTo: 'https://evil.example.net/phish/' });
-  assert.match(mail[0].text, /https:\/\/app\.example\.com\/#\/reset\?token=/);
-  assert.ok(!mail[0].text.includes('evil.example.net'));
-});
-
-test('forgot password: expired links are refused, and without email set up it says so', async () => {
-  const a = await signUp();
-  mail.length = 0;
   await call('POST', '/api/auth/reset', { email: a.email });
-  const token = tokenFromMail(mail[0]);
-  const before = clock;
-  clock += 2 * 3600_000;
-  assert.equal((await call('POST', '/api/auth/reset/confirm', { token, password: 'a brand new password' })).status, 400);
-  clock = before;
-  mailerOn = false;
-  const r = await call('POST', '/api/auth/reset', { email: a.email });
-  assert.equal(r.status, 501);
-  assert.equal(r.body.error.code, 'email/not-configured');
-  assert.equal((await call('GET', '/api/health')).body.email, false);
-  mailerOn = true;
-});
-
-test('verification email confirms the address', async () => {
-  mail.length = 0;
-  const a = await signUp();
-  await new Promise((r) => setTimeout(r, 20));
-  const verify = mail.find((m) => m.to === a.email && /confirm your .* email/i.test(m.subject));
-  assert.ok(verify, 'a verification email was sent');
-  assert.equal((await call('POST', '/api/auth/verify', { token: 'garbage' })).status, 400);
-  assert.equal((await call('POST', '/api/auth/verify', { token: tokenFromMail(verify) })).status, 200);
-  assert.equal((await call('GET', '/api/auth/me', null, { token: a.token })).body.user.emailVerified, true);
+  let last;
+  for (let i = 0; i < 7; i++) last = await call('POST', '/api/auth/reset/confirm', { email: a.email, code: '000000', password: 'brand new pass' });
+  assert.equal(last.status, 429);
 });
 
 test('CORS: only allowed sites may call from a browser', async () => {
@@ -221,12 +153,8 @@ test('unknown paths and bad bodies get clean errors', async () => {
 });
 
 test('when MasterAPI is unreachable the app gets a clear 502, not a crash', async () => {
-  const api = createApi({
-    store: { get: async () => { throw new Error('down'); }, put: async () => { throw new Error('down'); } },
-    mailer: { enabled: false, send: async () => {} },
-    secret: SECRET,
-    log: { warn() {}, error() {} },
-  });
+  const down = async () => { throw new Error('down'); };
+  const api = createApi({ master: { canResetPassword: false, login: down, me: down, kvGet: down }, log: { warn() {}, error() {} } });
   const s = createServer((req, res) => api(req, res));
   const url = await listen(s);
   const r = await fetch(`${url}/api/auth/signin`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'a@b.co', password: 'password 123' }) });

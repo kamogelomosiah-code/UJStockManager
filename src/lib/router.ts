@@ -6,8 +6,7 @@ export type Route =
   | { name: 'home' }
   | { name: 'signin' }
   | { name: 'signup' }
-  | { name: 'reset'; token: string }
-  | { name: 'verify'; token: string }
+  | { name: 'reset'; email: string }
   | { name: 'books'; book?: string }
   | { name: 'read'; book: string; chapter: number; verse?: number }
   | { name: 'settings' };
@@ -23,7 +22,7 @@ export function parseRoute(hash: string): Route {
   if (a === 'signin') return { name: 'signin' };
   if (a === 'signup') return { name: 'signup' };
   if (a === 'settings') return { name: 'settings' };
-  if (a === 'reset' || a === 'verify') return { name: a, token: new URLSearchParams(query).get('token') ?? '' };
+  if (a === 'reset') return { name: 'reset', email: new URLSearchParams(query).get('email') ?? '' };
   if (a === 'books') return { name: 'books', book: BOOK_BY_CODE[b?.toUpperCase()] ? b.toUpperCase() : undefined };
   // Links from the first version looked like #/KJV/JHN/3/16; open them in the reader.
   const read = a === 'read' ? [b, c, d] : TRANSLATION_BY_ID[a] ? [b, c, d] : null;

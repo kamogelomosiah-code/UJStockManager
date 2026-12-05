@@ -6,41 +6,32 @@ Doing these steps adds **sign up / sign in**, and makes **Continue reading, your
 ## How it fits together
 
 ```
-phone / computer  ──►  this site's server (npm start, on Render)  ──►  MasterAPI (your storage)
-   the app               holds the MasterAPI key; checks passwords        accounts and saved places
+phone / computer  ──►  this site's server (npm start, on Render)  ──►  MasterAPI
+   the app               holds the MasterAPI key, nothing else           sign-up, sign-in, saved data, email codes
 ```
 
-The browser never sees the MasterAPI key. The small server in `server.mjs` and `server/` handles sign-up and sign-in (passwords are stored only as salted
-scrypt hashes) and saves each person's place and settings in MasterAPI. That means accounts need the **Render web service**; a static host such as
-GitHub Pages can still show the app, and can use the Render server for accounts (step 3).
+MasterAPI does the accounts: it creates people, checks passwords and sends the 6-digit email codes. Each person's place and settings are saved in MasterAPI
+too. The small server in `server.mjs` only passes requests along, so the MasterAPI key never reaches the browser. A static host such as GitHub Pages can
+still show the app and use the Render server for accounts (step 3).
 
 ## 1. Set the environment variables on Render
 
-Open the Render service for this repository → **Environment** → add these, then **Save** (Render redeploys). Build command `npm install && npm run build`,
-start command `npm start`.
+Open the Render service → **Environment** → add these, then **Save** (Render redeploys). Build command `npm install && npm run build`, start command `npm start`.
 
 | Variable | Value |
 | --- | --- |
 | `MASTERAPI_URL` | `https://masterapi-main-h89a.onrender.com` |
-| `MASTERAPI_KEY` | the app key from your MasterAPI console (the same kind of key the old Stock & Sell app used). Keep it secret |
-| `SESSION_SECRET` | a long random string, e.g. the output of `openssl rand -hex 32`, or Render's "Generate" button. Without it everyone is signed out on every restart |
-| `APP_URL` | this service's address, e.g. `https://your-bible.onrender.com`. Used for the links in emails |
+| `MASTERAPI_KEY` | your MasterAPI app key (`mk_live_…`). Keep it secret: only here, never in the code or the browser |
 | `ALLOWED_ORIGINS` | only if you also use GitHub Pages: `https://kamogelomosiah-code.github.io` (several can be separated by commas) |
 
-When these are set, the home page shows **Sign in** and the Settings page shows an **Account** section. Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader.
+When these are set, the home page shows **Sign in** and Settings shows an **Account** section. Without `MASTERAPI_URL` and `MASTERAPI_KEY` the site is a plain reader.
 
-## 2. Turn on email (optional, recommended)
+## 2. Forgot password (needs one MasterAPI detail)
 
-Verification emails and **Forgot password?** need a way to send email. Any provider's SMTP details work (Brevo, Resend, Mailgun and others have free plans;
-Gmail works with an "app password"). Add:
-
-| Variable | Example |
-| --- | --- |
-| `SMTP_URL` | `smtps://username:password@smtp.example.com:465` (if the password has symbols such as `@` or `/`, URL-encode them) |
-| `MAIL_FROM` | `Daily Bible <hello@yourdomain.com>` (the address must be one the provider allows you to send from) |
-
-Without these, sign up and sign in work, but no verification email is sent and **Forgot password?** is hidden (it would have no way to reach anyone).
-Set `VITE_APP_NAME` on Render too if you want the app's name in the emails.
+MasterAPI's SDK can email a code (`otp.send` / `otp.verify`) but has no call for setting a new password after a forgotten one. So **Forgot password?** stays
+hidden until you add `MASTERAPI_RESET_PATH`: the path of a MasterAPI call that takes `{ email, password }` and sets that user's password
+(for example `/auth/reset-password`). The server only calls it after the emailed code has been checked. If MasterAPI doesn't have one, ask for it, or tell me
+and I'll switch to another approach. Signing up and in work without it.
 
 ## 3. GitHub Pages copy (optional)
 
@@ -51,7 +42,7 @@ Also set `ALLOWED_ORIGINS` on Render (step 1). Render's free plan sleeps when id
 ## 4. Try it
 
 Open the site, tap **Sign in → New here? Create an account**, and sign up. Read a chapter, then sign in on a second device or browser:
-**Continue reading** should open at the same verse, and your name and text size should be there. Try **Forgot password?** and the link in the email.
+**Continue reading** should open at the same verse, and your name and text size should be there. If you set `MASTERAPI_RESET_PATH`, try **Forgot password?** too.
 
 ## Try it on your computer first
 

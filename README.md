@@ -33,9 +33,9 @@ npm start            # serves dist/ on $PORT (what Render runs)
 
 ## Turning on real accounts
 
-Without settings the site is a plain reader. Accounts need the small server in `server.mjs`, which keeps the MasterAPI key private and stores accounts
-and saved places in MasterAPI. Follow **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**: set `MASTERAPI_URL`, `MASTERAPI_KEY`, `SESSION_SECRET` and
-`APP_URL` on Render, and add `SMTP_URL` / `MAIL_FROM` if you want verification and reset-password emails.
+Without settings the site is a plain reader. Accounts need the small server in `server.mjs`, which keeps the MasterAPI key private; MasterAPI itself does the
+sign-up, sign-in, saved data and email codes. Follow **[docs/ACCOUNTS-SETUP.md](docs/ACCOUNTS-SETUP.md)**: set `MASTERAPI_URL` and `MASTERAPI_KEY` on Render
+(and `MASTERAPI_RESET_PATH` to turn on Forgot password).
 
 ## Hosting
 

@@ -19,7 +19,7 @@ export function friendlyAuthError(error: unknown): string {
     case 'auth/network-request-failed':
       return 'No connection. Check your internet and try again';
     case 'auth/invalid-action-code':
-      return 'This link has expired or was already used';
+      return 'That code is wrong or has expired';
     case 'email/not-configured':
       return 'Email isn’t set up on this site yet';
     case 'server/storage-unavailable':

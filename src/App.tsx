@@ -4,7 +4,7 @@ import { BOOK_BY_CODE } from './data/books.ts';
 import { TEXT_PX, usePrefs } from './lib/prefs.ts';
 import { useRoute } from './lib/router.ts';
 import { Auth } from './screens/Auth.tsx';
-import { ResetPassword, VerifyEmail } from './screens/EmailLinks.tsx';
+import { ResetPassword } from './screens/ResetPassword.tsx';
 import { Books } from './screens/Books.tsx';
 import { Home } from './screens/Home.tsx';
 import { Reader } from './screens/Reader.tsx';
@@ -42,10 +42,7 @@ export default function App() {
       screen = <Auth key={route.name} mode={route.name} />; // key: switching sign in / sign up starts a clean form
       break;
     case 'reset':
-      screen = <ResetPassword token={route.token} />;
-      break;
-    case 'verify':
-      screen = <VerifyEmail token={route.token} />;
+      screen = <ResetPassword email={route.email} />;
       break;
     case 'books':
       screen = <Books book={route.book} />;
